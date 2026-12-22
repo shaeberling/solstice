@@ -1,0 +1,35 @@
+# Solstice
+
+Health tracker: fasting, calories, weight plan, food by photo, exercises. Compose Multiplatform; Android first.
+
+| Where | What |
+| --- | --- |
+| `shared/src/commonMain/.../model` | pure logic: energy budget, weight plan and trend, fasting, exercise pace. Tested in `commonTest` |
+| `.../net` | OpenRouter (photo or text to foods) and USDA FoodData Central (search, and grounding the AI's numbers) |
+| `.../data` | Room database, `Store` (all state and actions), `Demo.kt` (sample data) |
+| `.../ui` | screens; `Glass.kt`, `Backdrop.kt`, `Charts.kt`, `Controls.kt` are the design system |
+| `Platform.kt` | everything a host must provide. Android is complete; `iosMain` lists what is still missing |
+| `app/` | the Android host |
+
+```sh
+./gradlew :shared:testAndroidHostTest :app:assembleDebug
+./gradlew :shared:compileKotlinIosSimulatorArm64     # keep iOS compiling
+adb shell am start -S -n com.saschah.solstice/.MainActivity --ez demo true --ei tab 3   # sample data in memory, debug builds
+```
+
+## Worth knowing
+
+- **Weight and calories come through Health Connect**, not vendor APIs. Withings and Google Health each need their
+  Health Connect sync turned on. Once Withings has written a weight, weights from other apps are ignored (they are copies).
+- **Active calories**: the active-calories record if there is one, else total calories minus resting burn for the time
+  covered, from the busiest single app. Health Connect's own total aggregate is avoided: it pads gaps with a guess.
+- **USDA**: use POST. The same search as a GET is randomly refused with 400. `DEMO_KEY` allows about 10 requests an hour.
+- **Glass**: cards are a cheap lit fill, since they only sit on the soft backdrop. Real refraction (`floatingGlass`) is for
+  the tab bar and sheets only.
+- **The emulator with `-gpu host -no-window` froze** on this Mac; `-gpu swiftshader_indirect` works but renders slowly,
+  so judge smoothness on a phone.
+- Changing an entity in `Db.kt` needs a version bump and a migration: the phone holds real data.
+- **UI text** is short and plain, like a system settings screen: say what the thing is or what to do. No rhetorical
+  questions as titles, no metaphors, no reassurance, no explaining the design. "Weight goal / Set a target weight and
+  date", not "Where to? / A straight line from today to this point becomes your plan."
+- `--ez setup true` (debug) opens setup with an empty in-memory database, leaving the real one alone.
