@@ -10,14 +10,19 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import com.saschah.solstice.data.Store
+import com.saschah.solstice.net.FirebaseConfig
 import com.saschah.solstice.ui.App
 
 class SolsticeApp : Application() {
-    val store by lazy { Store(AndroidPlatform(this)) }
+    private val firebase by lazy {
+        FirebaseConfig(getString(R.string.firebase_project), getString(R.string.firebase_key), getString(R.string.firebase_web_client))
+            .takeIf { it.webClientId.isNotEmpty() }
+    }
+    val store by lazy { Store(AndroidPlatform(this, firebase = firebase)) }
 
-    /** Sample data in memory, for looking at the app without touching the real log. */
-    /** Setup from scratch, also in memory. */
+    /** Setup from scratch, in memory. */
     val fresh by lazy { Store(AndroidPlatform(this, demo = true)) }
+    /** Sample data in memory, for looking at the app without touching the real log. */
     val demo by lazy { AndroidPlatform(this, demo = true).let { p -> Store(p).also { seedDemo(p.db) } } }
 }
 
@@ -44,6 +49,8 @@ class PrivacyActivity : Activity() {
             textSize = 17f
             text = "Solstice reads your weight and burned calories from Health Connect for your weight chart and " +
                 "daily calorie target. This data stays on your phone and in your own encrypted Android backup. " +
+                "If you turn on cloud sync, your settings, goals (with the weight you started from), fasts, meals, exercises and the " +
+                "weights you typed in are stored in Google Firebase, where the developer could read them. You can delete them in Settings. " +
                 "Solstice writes nothing to Health Connect.\n\nPhotos and descriptions of meals go to the AI model you " +
                 "picked on OpenRouter; food names go to the USDA food database. Neither gets your weight or calories."
         })

@@ -55,7 +55,7 @@ fun Onboarding(store: Store) {
                     Label(about, color = Tone.Soft, align = TextAlign.Center)
                 }
                 when (s) {
-                    0 -> { head("Welcome to Solstice", "Connect Health Connect to import your weight and burned calories."); HealthRow(store) }
+                    0 -> { head("Welcome to Solstice", "Connect Health Connect to import your weight and burned calories."); HealthRow(store); CloudRow(store, setup = true) }
                     1 -> { head("About you", "Used to calculate your base load."); BodyFields(profile) { profile = it(profile) } }
                     2 -> {
                         head("Current weight", synced?.takeIf { !typed }?.let { "${sourceName(it.source)}, ${it.timeMs.whenLabel()}" } ?: "Enter your weight.")

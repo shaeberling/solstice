@@ -17,6 +17,7 @@ import com.saschah.solstice.data.Store
 import com.saschah.solstice.model.*
 import com.saschah.solstice.net.ModelInfo
 import com.saschah.solstice.net.ServiceException
+import com.saschah.solstice.rememberGoogleSignIn
 import com.saschah.solstice.rememberHealthConnector
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
@@ -26,6 +27,7 @@ import kotlinx.coroutines.launch
 fun ColumnScope.Settings(store: Store, state: AppState) {
     Title("Settings")
     HealthRow(store)
+    CloudRow(store)
     Heading("AI services")
     AiSettings(store, state.profile.model) { m -> store.update { it.copy(model = m) } }
     KeyField(store, KEY_USDA, "USDA key (recommended)", "Free at fdc.nal.usda.gov. Without a key, food search is limited to about 10 lookups an hour.") { }
@@ -73,6 +75,49 @@ fun HealthRow(store: Store) {
             HealthStatus.Disconnected, HealthStatus.NeedsUpdate -> GlassButton(if (status == HealthStatus.NeedsUpdate) "Open Play Store" else "Connect", Modifier.fillMaxWidth(), onClick = connect)
             HealthStatus.Connected -> Note("Sync also has to be on in the Google Health and Withings apps.")
             else -> Unit
+        }
+    }
+}
+
+/** Google sign-in and the state of cloud sync. In [setup] it brings back an earlier phone's data. */
+@Composable
+fun CloudRow(store: Store, setup: Boolean = false) {
+    val clientId = store.cloudClientId ?: return
+    val account by store.account.collectAsState()
+    val busy by store.cloudBusy.collectAsState()
+    val error by store.cloudError.collectAsState()
+    val syncedMs by store.cloudSyncedMs.collectAsState(null)
+    var deleting by remember { mutableStateOf(false) }
+    var sure by remember { mutableStateOf(false) }
+    val google = rememberGoogleSignIn(clientId, { token -> if (deleting) store.deleteCloud(token) else store.signIn(token); deleting = false; sure = false }) { store.cloudError.value = it; deleting = false }
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).card(24.dp).padding(16.dp), Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(Glyph.Cloud, color = Tone.Sky)
+            Column(Modifier.weight(1f)) {
+                Heading("Cloud sync")
+                Note(
+                    when {
+                        busy -> "Syncing…"
+                        error != null -> error!!
+                        account == null -> if (setup) "Restore data from another phone" else "Off"
+                        else -> syncedMs?.takeIf { it > 0 }?.let { "Last sync ${it.whenLabel()}" } ?: "On"
+                    }
+                )
+            }
+            if (account != null && error == null) Icon(Glyph.Check, color = Tone.Leaf)
+        }
+        val a = account
+        if (a == null) {
+            GlassButton("Sign in with Google", Modifier.fillMaxWidth()) { if (!busy) google() }
+            Note("Syncs settings, goals, fasts, meals, exercises and manual weights. Health Connect data, photos and keys stay on this phone.")
+        } else {
+            Note(a.email)
+            if (setup) return@Column
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                GlassButton("Sync now", Modifier.weight(1f)) { store.syncCloud() }
+                GlassButton("Sign out", Modifier.weight(1f)) { store.signOut() }
+            }
+            GlassButton(if (sure) "Sign in to confirm" else "Delete cloud data", Modifier.fillMaxWidth(), Glyph.Trash) { if (sure) { deleting = true; google() } else sure = true }
         }
     }
 }

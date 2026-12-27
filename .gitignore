@@ -12,3 +12,8 @@ xcuserdata/
 *.aab
 *.db
 .env*
+# Points at your own Firebase project
+google-services.json
+.firebaserc
+.firebase/
+*-debug.log

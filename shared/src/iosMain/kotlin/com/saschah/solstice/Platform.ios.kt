@@ -23,12 +23,13 @@ import platform.Foundation.NSUserDomainMask
 import platform.UIKit.UIAccessibilityIsReduceMotionEnabled
 
 // Compiles and runs the shared app. Still to do before iOS ships: HealthKit, the photo picker,
-// Keychain (keys last only until the app closes) and the fasting notification.
+// Google sign-in, Keychain (keys last only until the app closes) and the fasting notification.
 
 private class IosPlatform : Platform {
     private val documents = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, true).first() as String
     override val db: AppDb = Room.databaseBuilder<AppDb>("$documents/solstice.db").open()
     override val photosDir = "$documents/photos"
+    override val firebase = null
     override fun openApp(id: String) = Unit
     override val health = object : Health {
         override suspend fun status() = HealthStatus.Unavailable
@@ -51,6 +52,7 @@ fun MainViewController() = ComposeUIViewController { App(store) }
 
 @Composable actual fun rememberPhotoPicker(onPhoto: (ByteArray) -> Unit): PhotoPicker? = null
 @Composable actual fun rememberHealthConnector(onDone: () -> Unit): () -> Unit = onDone
+@Composable actual fun rememberGoogleSignIn(webClientId: String, onToken: (String) -> Unit, onError: (String) -> Unit): () -> Unit = {}
 @Composable actual fun rememberNotificationAsk(): () -> Unit = {}
 @Composable actual fun OnBack(enabled: Boolean, onBack: () -> Unit) = Unit
 @Composable actual fun OnResume(action: () -> Unit) = LaunchedEffect(Unit) { action() }

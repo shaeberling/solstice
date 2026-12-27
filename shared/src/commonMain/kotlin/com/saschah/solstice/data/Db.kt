@@ -1,5 +1,7 @@
 package com.saschah.solstice.data
 
+import androidx.room.AutoMigration
+import androidx.room.ColumnInfo
 import androidx.room.ConstructedBy
 import androidx.room.Dao
 import androidx.room.Database
@@ -76,6 +78,18 @@ data class SetLog(
     val amount: Int,
 )
 
+/** What this phone and the cloud last agreed on for one row. [id] is its id in the cloud, [localId] its id here. */
+@Entity
+data class CloudItem(@PrimaryKey val id: String, val kind: String, val localId: String, val data: String)
+
+/** Which account [CloudItem] belongs to, and the time of the newest change read from it. */
+@Entity
+data class CloudState(
+    @PrimaryKey val id: Int = 1, val uid: String, val cursor: String, val syncedMs: Long,
+    /** The [CloudSync] format this phone last synced with. */
+    @ColumnInfo(defaultValue = "0") val format: Int = 0,
+)
+
 class Converters {
     @TypeConverter fun items(v: List<FoodItem>): String = AppJson.encodeToString(v)
     @TypeConverter fun items(v: String): List<FoodItem> = AppJson.decodeFromString(v)
@@ -117,11 +131,30 @@ interface AppDao {
     @Query("SELECT * FROM SetLog WHERE day >= :from ORDER BY timeMs") fun sets(from: Day): Flow<List<SetLog>>
     @Insert suspend fun save(set: SetLog): Long
     @Query("DELETE FROM SetLog WHERE id = :id") suspend fun deleteSet(id: Long)
+
+    // For the cloud: everything, without watching it.
+    @Transaction suspend fun atomically(block: suspend () -> Unit) { block() }
+    @Query("SELECT * FROM ProfileRow WHERE id = 1") suspend fun profileRow(): ProfileRow?
+    @Query("SELECT * FROM Fast") suspend fun allFasts(): List<Fast>
+    @Query("SELECT * FROM Meal") suspend fun allMeals(): List<Meal>
+    @Query("SELECT * FROM WeightRow WHERE origin = ''") suspend fun typedWeights(): List<WeightRow>
+    @Query("SELECT * FROM Exercise") suspend fun allExercises(): List<Exercise>
+    @Query("SELECT * FROM SetLog") suspend fun allSets(): List<SetLog>
+    @Upsert suspend fun saveSet(set: SetLog): Long
+    @Query("SELECT * FROM CloudItem") suspend fun cloudItems(): List<CloudItem>
+    @Upsert suspend fun saveCloudItems(items: List<CloudItem>)
+    @Query("DELETE FROM CloudItem WHERE id = :id") suspend fun deleteCloudItem(id: String)
+    @Query("DELETE FROM CloudItem") suspend fun clearCloudItems()
+    @Query("SELECT * FROM CloudState WHERE id = 1") suspend fun cloudState(): CloudState?
+    @Query("SELECT syncedMs FROM CloudState WHERE id = 1") fun syncedMs(): Flow<Long?>
+    @Upsert suspend fun save(state: CloudState)
+    @Query("DELETE FROM CloudState") suspend fun clearCloudState()
 }
 
 @Database(
-    entities = [ProfileRow::class, Fast::class, Meal::class, WeightRow::class, ActiveRow::class, Exercise::class, SetLog::class],
-    version = 1,
+    entities = [ProfileRow::class, Fast::class, Meal::class, WeightRow::class, ActiveRow::class, Exercise::class, SetLog::class, CloudItem::class, CloudState::class],
+    version = 3,
+    autoMigrations = [AutoMigration(1, 2), AutoMigration(2, 3)],
 )
 @TypeConverters(Converters::class)
 @ConstructedBy(AppDbConstructor::class)

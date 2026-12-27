@@ -10,6 +10,7 @@ import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -24,11 +25,18 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.FileProvider
+import androidx.credentials.CredentialManager
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.NoCredentialException
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.PermissionController
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import java.io.ByteArrayOutputStream
 import java.io.File
 import kotlin.math.max
@@ -86,6 +94,28 @@ actual fun rememberHealthConnector(onDone: () -> Unit): () -> Unit {
                 context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=com.google.android.apps.healthdata")))
             } catch (_: ActivityNotFoundException) { }
             else -> done()
+        }
+    }
+}
+
+@Composable
+actual fun rememberGoogleSignIn(webClientId: String, onToken: (String) -> Unit, onError: (String) -> Unit): () -> Unit {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val token by rememberUpdatedState(onToken)
+    val fail by rememberUpdatedState(onError)
+    return {
+        scope.launch {
+            try {
+                val request = GetCredentialRequest.Builder().addCredentialOption(GetSignInWithGoogleOption.Builder(webClientId).build()).build()
+                token(GoogleIdTokenCredential.createFrom(CredentialManager.create(context).getCredential(context, request).credential.data).idToken)
+            } catch (_: GetCredentialCancellationException) {
+            } catch (_: NoCredentialException) {
+                fail("No Google account on this phone")
+            } catch (e: GetCredentialException) {
+                Log.w("Solstice", "Google sign-in failed", e)
+                fail("Google sign-in failed")
+            }
         }
     }
 }

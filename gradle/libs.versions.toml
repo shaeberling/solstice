@@ -36,6 +36,9 @@ okio = { module = "com.squareup.okio:okio", version.ref = "okio" }
 activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activity" }
 health-connect = { module = "androidx.health.connect:connect-client", version.ref = "healthConnect" }
 work = { module = "androidx.work:work-runtime", version.ref = "work" }
+credentials = { module = "androidx.credentials:credentials", version = "1.6.0" }
+credentials-play = { module = "androidx.credentials:credentials-play-services-auth", version = "1.6.0" }
+googleid = { module = "com.google.android.libraries.identity.googleid:googleid", version = "1.2.1" }
 exif = { module = "androidx.exifinterface:exifinterface", version = "1.4.2" }
 
 [plugins]

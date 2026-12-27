@@ -3,7 +3,10 @@ package com.saschah.solstice.data
 import com.saschah.solstice.HealthStatus
 import com.saschah.solstice.Platform
 import com.saschah.solstice.model.*
+import com.saschah.solstice.net.Account
+import com.saschah.solstice.net.Firebase
 import com.saschah.solstice.net.OpenRouter
+import com.saschah.solstice.net.ServiceException
 import com.saschah.solstice.net.Usda
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
@@ -13,10 +16,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -78,6 +83,16 @@ class Store(private val platform: Platform, private val scope: CoroutineScope = 
     val openRouter = OpenRouter(http) { key(KEY_OPENROUTER) }
     val usda = Usda(http) { key(KEY_USDA) }
 
+    private val firebase = platform.firebase?.let { Firebase(http, it, platform.secrets) }
+    private val cloud = firebase?.let { CloudSync(dao, it) }
+    /** Null if this build has no Firebase project. */
+    val cloudClientId: String? = platform.firebase?.webClientId
+    val account: StateFlow<Account?> = firebase?.account ?: MutableStateFlow(null)
+    val cloudSyncedMs: Flow<Long?> = dao.syncedMs()
+    val cloudError = MutableStateFlow<String?>(null)
+    val cloudBusy = MutableStateFlow(false)
+    private val cloudLock = Mutex()
+
     val healthStatus = MutableStateFlow(HealthStatus.Disconnected)
     val syncError = MutableStateFlow<String?>(null)
     val hasAiKey = MutableStateFlow(key(KEY_OPENROUTER) != null)
@@ -96,6 +111,16 @@ class Store(private val platform: Platform, private val scope: CoroutineScope = 
 
     /** The newest weigh-in, also before setup is done. */
     val latestWeight: Flow<WeighIn?> = dao.weights().map { rows -> preferScale(rows).lastOrNull() }
+
+    init {
+        // Send changes once they have settled.
+        if (cloud != null) scope.launch {
+            loaded.collectLatest {
+                delay(3000)
+                if (account.value != null && cloud.pending()) syncCloud()
+            }
+        }
+    }
 
     private val state get() = loaded.value?.state
 
@@ -211,6 +236,47 @@ class Store(private val platform: Platform, private val scope: CoroutineScope = 
         } finally {
             syncing.unlock()
         }
+    }
+
+    // Cloud -----------------------------------------------------------------
+
+    /** Runs one cloud action at a time and shows what went wrong. */
+    private fun cloudAction(wait: Boolean, action: suspend (Firebase, CloudSync) -> Unit) = scope.launch {
+        if (firebase == null || cloud == null) return@launch
+        if (wait) cloudLock.lock() else if (!cloudLock.tryLock()) return@launch
+        try {
+            cloudBusy.value = true
+            action(firebase, cloud)
+            cloudError.value = null
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: ServiceException) {
+            cloudError.value = e.message
+        } catch (e: Exception) {
+            cloudError.value = "No connection"
+        } finally {
+            cloudBusy.value = false
+            cloudLock.unlock()
+        }
+    }
+
+    private suspend fun exchange(uid: String, cloud: CloudSync) {
+        if (cloud.sync(uid)) if (dao.allFasts().any { it.endMs == null }) schedule() else platform.scheduleFastGoal(null, 0)
+    }
+
+    fun syncCloud() = cloudAction(wait = false) { f, c -> f.account.value?.let { exchange(it.uid, c) } }
+
+    fun signIn(googleToken: String) = cloudAction(wait = true) { f, c -> exchange(f.signIn(googleToken).uid, c) }
+
+    /** What is on the phone stays there. */
+    fun signOut() = cloudAction(wait = true) { f, _ -> f.signOut() }
+
+    /** Deletes the cloud copy only. Firebase asks for a fresh sign-in first, hence [googleToken]. */
+    fun deleteCloud(googleToken: String) = cloudAction(wait = true) { f, _ ->
+        val before = f.account.value ?: return@cloudAction
+        if (f.signIn(googleToken).uid != before.uid) { f.signOut(); throw ServiceException("Different account. Nothing was deleted.") }
+        f.deleteAccount()
+        dao.atomically { dao.clearCloudItems(); dao.clearCloudState() }
     }
 
     companion object {

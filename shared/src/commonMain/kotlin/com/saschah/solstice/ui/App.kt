@@ -57,7 +57,7 @@ fun App(store: Store, startTab: Int = 0) {
     val haze = remember { HazeState() }
     val now = remember { mutableLongStateOf(nowMs()) }
     LaunchedEffect(Unit) { while (true) { now.longValue = nowMs(); delay(1000 - now.longValue % 1000) } }
-    OnResume { store.sync() }
+    OnResume { store.sync(); store.syncCloud() }
     CompositionLocalProvider(LocalCalm provides calm, LocalHaze provides haze, LocalNow provides now) {
         val loaded by store.loaded.collectAsState()
         var tab by remember { mutableStateOf(Tab.entries[startTab.coerceIn(Tab.entries.indices)]) }

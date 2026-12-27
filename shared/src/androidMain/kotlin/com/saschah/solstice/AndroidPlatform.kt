@@ -25,6 +25,7 @@ import com.saschah.solstice.data.open
 import com.saschah.solstice.model.BurnRecord
 import com.saschah.solstice.model.Day
 import com.saschah.solstice.model.startMs
+import com.saschah.solstice.net.FirebaseConfig
 import io.ktor.client.HttpClient
 import io.ktor.client.HttpClientConfig
 import io.ktor.client.engine.okhttp.OkHttp
@@ -38,7 +39,7 @@ import javax.crypto.spec.GCMParameterSpec
 import kotlin.reflect.KClass
 
 /** [demo] keeps its data in a separate, throwaway database. */
-class AndroidPlatform(private val context: Context, demo: Boolean = false) : Platform {
+class AndroidPlatform(private val context: Context, demo: Boolean = false, override val firebase: FirebaseConfig? = null) : Platform {
     override val db: AppDb = (
         if (demo) Room.inMemoryDatabaseBuilder<AppDb>(context) else Room.databaseBuilder<AppDb>(context, "solstice.db")
     ).open()

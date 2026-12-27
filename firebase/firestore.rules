@@ -1,0 +1,18 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Everyone can reach their own items and nothing else.
+    match /users/{uid}/items/{item} {
+      function own() { return request.auth != null && request.auth.uid == uid; }
+      allow read, delete: if own();
+      allow create: if own() && valid();
+      // An older app must not overwrite what a newer one wrote.
+      allow update: if own() && valid() && request.resource.data.format >= resource.data.get('format', 1);
+      function valid() { return request.resource.data.keys().hasOnly(['kind', 'data', 'format', 'at'])
+        && request.resource.data.format is int
+        && request.resource.data.kind is string && request.resource.data.kind.size() < 20
+        && request.resource.data.data is string && request.resource.data.data.size() < 100000
+        && request.resource.data.at == request.time; }
+    }
+  }
+}

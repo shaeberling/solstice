@@ -54,9 +54,12 @@ Both are optional and are entered in the app.
 
 ## Privacy
 
-There is no account and no Solstice server. Your data is stored on the phone, and in your Android backup if that is
-encrypted. Keys are stored encrypted and are left out of backups.
+No account is needed. Your data is stored on the phone, and in your Android backup if that is encrypted. Keys are stored encrypted and are left out of backups.
 
+- Cloud sync is off until you sign in with Google. It then stores settings, goals (with the weight you started from),
+  fasts, meals, exercises and manually entered weights in Firebase. Each account can only reach its own data, but
+  whoever runs the Firebase project can read it. Health Connect data, photos and keys are not uploaded. "Delete cloud
+  data" in Settings removes the copy.
 - Meal photos and descriptions go to OpenRouter and the model you picked.
 - Food names go to the USDA food database.
 - Solstice only reads from Health Connect. It writes nothing to it.
@@ -75,6 +78,15 @@ To try a debug build with sample data, without touching your own:
 ```sh
 adb shell am start -S -n com.saschah.solstice/.MainActivity --ez demo true
 ```
+
+### Cloud sync
+
+Builds leave cloud sync out unless you add your own Firebase project:
+
+1. Create a project with a Firestore database, and add an Android app with your package name and signing key's SHA-1.
+2. Turn on Google under Authentication → Sign-in method.
+3. Download `google-services.json` to `app/`. Git ignores it.
+4. Run `firebase deploy --only firestore --project <your project>`.
 
 Run the tests with `./gradlew :shared:testAndroidHostTest`. [AGENTS.md](AGENTS.md) describes how the code is organized.
 

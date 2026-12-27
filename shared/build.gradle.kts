@@ -53,6 +53,9 @@ kotlin {
             implementation(libs.health.connect)
             implementation(libs.work)
             implementation(libs.exif)
+            implementation(libs.credentials)
+            implementation(libs.credentials.play)
+            implementation(libs.googleid)
         }
         iosMain.dependencies { implementation(libs.ktor.darwin) }
         commonTest.dependencies {
