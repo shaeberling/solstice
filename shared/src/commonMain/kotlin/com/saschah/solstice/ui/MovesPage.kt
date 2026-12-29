@@ -33,64 +33,80 @@ fun MovesPage(store: Store, state: AppState) {
             GlassButton("Custom exercise", Modifier.fillMaxWidth(), Glyph.Plus) { sheets.open { EditExercise(store, null) } }
         } else {
             Segments(listOf(false, true), month, { if (it) "This month" else "This week" }, Modifier.fillMaxWidth().rise(0), Tone.Ember) { month = it }
-            state.exercises.forEachIndexed { i, e -> key(e.id) { ExerciseCard(store, state, e, month, i + 1) } }
+            state.exercises.forEachIndexed { i, e -> key(e.id) { ExerciseRow(store, state, e, month, i + 1) } }
         }
     }
 }
 
-@Composable
-private fun ExerciseCard(store: Store, state: AppState, e: Exercise, month: Boolean, order: Int) {
-    val sheets = LocalSheets.current
+/** An exercise's sets and pace over the week or month around today. */
+private class Period(state: AppState, e: Exercise, month: Boolean) {
     val today = today()
-    val sets = remember(state.sets, e.id) { state.sets.filter { it.exerciseId == e.id } }
-    val byDay = remember(sets) { sets.groupBy { it.day }.mapValues { (_, s) -> s.sumOf { it.amount } } }
+    val sets = state.sets.filter { it.exerciseId == e.id }
+    private val byDay = sets.groupBy { it.day }.mapValues { (_, s) -> s.sumOf { it.amount } }
     val done = byDay[today] ?: 0
     val start = if (month) today.monthStart() else today.weekStart()
     val length = if (month) today.monthLength() else 7
     val pace = pace(byDay, e.dailyGoal, start, length, e.createdDay, today)
+    val paceText = when { pace.diff > 0 -> "${pace.diff.grouped()} ahead"; pace.diff < 0 -> "${abs(pace.diff).grouped()} behind"; else -> "On pace" }
+    fun describe(i: Int) = "${(start + i).short()}: ${pace.days[i]}"
+}
 
+@Composable
+private fun ExerciseRow(store: Store, state: AppState, e: Exercise, month: Boolean, order: Int) {
+    val sheets = LocalSheets.current
+    val p = Period(state, e, month)
     val burst = remember { Animatable(0f) }
     val haptics = LocalHapticFeedback.current
     val calm = LocalCalm.current
-    var before by remember { mutableStateOf(done) }
-    LaunchedEffect(done) {
-        val crossed = before < e.dailyGoal && done >= e.dailyGoal
-        before = done
+    var before by remember { mutableStateOf(p.done) }
+    LaunchedEffect(p.done) {
+        val crossed = before < e.dailyGoal && p.done >= e.dailyGoal
+        before = p.done
         if (crossed) { haptics.performHapticFeedback(HapticFeedbackType.Confirm); if (!calm) { burst.snapTo(0.001f); burst.animateTo(1f, tween(1300)); burst.snapTo(0f) } }
     }
+    fun open() = sheets.open { LogExercise(store, e.id, month) }
 
-    Card(order = order) {
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            SunRing(done.toFloat() / e.dailyGoal, Tone.Ember, Modifier.size(92.dp), 8.dp, burst = { burst.value }) { Icon(EXERCISE_ICONS[e.icon] ?: Glyph.Dumbbell, size = 30.dp) }
-            Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
-                Heading(e.name)
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Rolling("$done", 32.sp, weight = FontWeight.Medium)
-                    Note(" of ${e.dailyGoal} ${e.unit} today", Modifier.padding(bottom = 5.dp))
-                }
+    Card(order = order, onClick = ::open, label = "Open ${e.name}", padding = PaddingValues(12.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            SunRing(p.done.toFloat() / e.dailyGoal, Tone.Ember, Modifier.size(50.dp), 4.5.dp, burst = { burst.value }) { Icon(EXERCISE_ICONS[e.icon] ?: Glyph.Dumbbell, size = 20.dp) }
+            Column(Modifier.weight(1f)) {
+                Label(e.name, weight = FontWeight.Medium, maxLines = 1)
+                Note("${p.done} of ${e.dailyGoal} ${e.unit}")
+                Note(p.paceText)
             }
-            RoundButton(Glyph.Pencil, "Edit ${e.name}", size = 44.dp, color = Tone.Soft) { sheets.open { EditExercise(store, e) } }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            quickAmounts(e.dailyGoal).forEach { n -> GlassButton("+$n", Modifier.weight(1f)) { store.addSet(e, n) } }
-            val last = sets.lastOrNull { it.day == today }
-            if (last != null) RoundButton(Glyph.Undo, "Undo the last ${last.amount}", color = Tone.Soft) { store.deleteSet(last) }
-        }
-        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-            Note("${pace.done.grouped()} of ${pace.goal.grouped()} ${e.unit}")
-            Label(
-                when { pace.diff > 0 -> "${pace.diff.grouped()} ahead"; pace.diff < 0 -> "${abs(pace.diff).grouped()} behind"; else -> "On pace" },
-                weight = FontWeight.SemiBold,
-            )
-        }
-        key(month) {
-            Bars(
-                pace.days.map { it.toDouble() }, e.dailyGoal.toDouble(),
-                List(length) { i -> if (month) (if (i == 0 || (i + 1) % 5 == 0) "${i + 1}" else "") else (start + i).weekday() },
-                Tone.Ember, { i -> "${(start + i).short()}: ${pace.days[i]}" }, height = 112.dp, today = (today - start).toInt(), goalLabel = "Goal ${e.dailyGoal}",
-            )
+            key(month) { MiniBars(p.pace.days.map { it.toDouble() }, e.dailyGoal.toDouble(), Tone.Ember, (p.today - p.start).toInt(), p::describe, Modifier.size(96.dp, 44.dp)) }
+            RoundButton(Glyph.Plus, "Log ${e.name}", size = 40.dp, onClick = ::open)
         }
     }
+}
+
+/** Logs a set, and shows the exercise's graph in full. */
+@Composable
+private fun ColumnScope.LogExercise(store: Store, id: Long, month: Boolean) {
+    val sheets = LocalSheets.current
+    val loaded by store.loaded.collectAsState()
+    val state = loaded?.state ?: return
+    val e = state.exercises.firstOrNull { it.id == id } ?: return
+    val p = Period(state, e, month)
+    var amount by remember { mutableStateOf(p.sets.lastOrNull()?.amount ?: quickAmounts(e.dailyGoal)[1]) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) { Heading(e.name); Note("${p.done} of ${e.dailyGoal} ${e.unit} today") }
+        RoundButton(Glyph.Pencil, "Edit ${e.name}", size = 44.dp, color = Tone.Soft) { sheets.open { EditExercise(store, e) } }
+    }
+    Rolling("$amount ${e.unit}", 44.sp, Modifier.align(Alignment.CenterHorizontally))
+    Ruler(amount.toDouble(), { amount = it.toInt() }, 1.0, 500.0, 1.0, Tone.Ember, "Amount", { "${it.toInt()} ${e.unit}" })
+    PrimaryButton("Add", Tone.Ember, Modifier.fillMaxWidth(), glyph = Glyph.Plus) { store.addSet(e, amount); sheets.close() }
+    val last = p.sets.lastOrNull { it.day == p.today }
+    if (last != null) GlassButton("Undo last (${last.amount})", Modifier.fillMaxWidth(), Glyph.Undo) { store.deleteSet(last) }
+    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+        Note("${if (month) "This month" else "This week"}: ${p.pace.done.grouped()} of ${p.pace.goal.grouped()}")
+        Label(p.paceText, weight = FontWeight.SemiBold)
+    }
+    Bars(
+        p.pace.days.map { it.toDouble() }, e.dailyGoal.toDouble(),
+        List(p.length) { i -> if (month) (if (i == 0 || (i + 1) % 5 == 0) "${i + 1}" else "") else (p.start + i).weekday() },
+        Tone.Ember, p::describe, height = 112.dp, today = (p.today - p.start).toInt(), goalLabel = "Goal ${e.dailyGoal}",
+    )
 }
 
 @Composable

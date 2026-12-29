@@ -179,6 +179,26 @@ fun Bars(
     }
 }
 
+/** [Bars] without any text, for the side of a row. */
+@Composable
+fun MiniBars(values: List<Double>, goal: Double, color: Color, today: Int, describe: (Int) -> String, modifier: Modifier = Modifier) {
+    val summary = values.indices.joinToString("; ") { describe(it) }
+    val heights = values.map { animateFloatAsState(it.toFloat(), bouncy()).value }
+    Canvas(modifier.semantics { contentDescription = summary }) {
+        val max = (maxOf(values.maxOrNull() ?: 0.0, goal) * 1.08).toFloat().coerceAtLeast(1f)
+        val slot = size.width / values.size
+        val bar = minOf(slot * 0.7f, 9.dp.toPx())
+        heights.forEachIndexed { i, v ->
+            // A day without any still gets a mark, so the days can be counted.
+            val h = (v / max * size.height).coerceIn(1.5.dp.toPx(), size.height)
+            val shade = if (v <= 0f) Tone.Line else color.copy(alpha = if (i == today) 1f else 0.55f)
+            drawRoundRect(shade, Offset(slot * i + (slot - bar) / 2, size.height - h), Size(bar, h), CornerRadius(minOf(2.5.dp.toPx(), bar / 2)))
+        }
+        val y = size.height * (1 - goal.toFloat() / max)
+        drawLine(Tone.Soft, Offset(0f, y), Offset(size.width, y), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx())))
+    }
+}
+
 /**
  * Weight against the plan: a dotted straight line from start to goal, the smoothed weight as a
  * solid line, single weigh-ins as faint dots, and a bracket at the end showing the gap. Drag to read
