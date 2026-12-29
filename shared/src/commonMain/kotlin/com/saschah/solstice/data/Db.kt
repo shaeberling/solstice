@@ -65,6 +65,7 @@ data class Exercise(
     /** "reps", "sec" or "min". */
     val unit: String,
     val dailyGoal: Int,
+    /** Only a record: pace and goals don't depend on it. */
     val createdDay: Day,
     val archived: Boolean = false,
 )

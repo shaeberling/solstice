@@ -46,7 +46,7 @@ private class Period(state: AppState, e: Exercise, month: Boolean) {
     val done = byDay[today] ?: 0
     val start = if (month) today.monthStart() else today.weekStart()
     val length = if (month) today.monthLength() else 7
-    val pace = pace(byDay, e.dailyGoal, start, length, e.createdDay, today)
+    val pace = pace(byDay, e.dailyGoal, start, length, today)
     val paceText = when { pace.diff > 0 -> "${pace.diff.grouped()} ahead"; pace.diff < 0 -> "${abs(pace.diff).grouped()} behind"; else -> "On pace" }
     fun describe(i: Int) = "${(start + i).short()}: ${pace.days[i]}"
 }

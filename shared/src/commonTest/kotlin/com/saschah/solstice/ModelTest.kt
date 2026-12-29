@@ -69,11 +69,11 @@ class ModelTest {
 
     @Test fun paceForgivesTodayButCountsExtra() {
         // Mon 100, Tue 50, Wed (today) nothing yet, goal 100.
-        assertEquals(-50, pace(mapOf(0L to 100, 1L to 50), 100, 0, 7, 0, 2).diff)
-        assertEquals(-20, pace(mapOf(0L to 100, 1L to 50, 2L to 130), 100, 0, 7, 0, 2).diff)
-        // Created on Wednesday: Monday and Tuesday aren't owed, and the week's goal shrinks.
-        val p = pace(emptyMap(), 100, 0, 7, 2, 2)
-        assertEquals(0, p.diff); assertEquals(500, p.goal)
+        assertEquals(-50, pace(mapOf(0L to 100, 1L to 50), 100, 0, 7, 2).diff)
+        assertEquals(-20, pace(mapOf(0L to 100, 1L to 50, 2L to 130), 100, 0, 7, 2).diff)
+        // Added on Wednesday: Monday and Tuesday are owed like for any other.
+        val p = pace(emptyMap(), 100, 0, 7, 2)
+        assertEquals(-200, p.diff); assertEquals(700, p.goal)
     }
 
     @Test fun calendar() {

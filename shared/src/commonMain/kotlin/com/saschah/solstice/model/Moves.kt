@@ -13,16 +13,16 @@ data class Pace(
 
 /**
  * Progress over a week or month. Today isn't held against you until it is over, but anything beyond
- * today's goal already pays off earlier days. Days before the exercise was [created] don't count.
+ * today's goal already pays off earlier days. Every exercise counts from the [start] of the period, also
+ * one that was added halfway through.
  */
-fun pace(byDay: Map<Day, Int>, dailyGoal: Int, start: Day, length: Int, created: Day, today: Day): Pace {
+fun pace(byDay: Map<Day, Int>, dailyGoal: Int, start: Day, length: Int, today: Day): Pace {
     val days = (0 until length).map { byDay[start + it] ?: 0 }
-    val from = max(start, created)
     val end = start + length
-    val finished = (minOf(today, end) - from).coerceAtLeast(0).toInt()
-    val before = (from until minOf(today, end)).sumOf { byDay[it] ?: 0 }
+    val finished = (minOf(today, end) - start).coerceAtLeast(0).toInt()
+    val before = (start until minOf(today, end)).sumOf { byDay[it] ?: 0 }
     val extra = if (today in start until end) max(0, (byDay[today] ?: 0) - dailyGoal) else 0
-    return Pace(days.sum(), dailyGoal * (end - from).coerceAtLeast(0).toInt(), before + extra - dailyGoal * finished, days)
+    return Pace(days.sum(), dailyGoal * length, before + extra - dailyGoal * finished, days)
 }
 
 /** Three handy set sizes for a daily goal, e.g. 100 -> 10, 25, 50. */
