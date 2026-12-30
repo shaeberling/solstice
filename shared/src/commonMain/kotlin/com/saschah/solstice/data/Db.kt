@@ -62,7 +62,7 @@ data class Exercise(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
     val icon: String,
-    /** "reps", "sec" or "min". */
+    /** "reps", "sec", "min" or "km". */
     val unit: String,
     val dailyGoal: Int,
     /** Only a record: pace and goals don't depend on it. */

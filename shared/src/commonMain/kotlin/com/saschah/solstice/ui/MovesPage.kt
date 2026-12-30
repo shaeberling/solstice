@@ -123,7 +123,7 @@ private fun ColumnScope.EditExercise(store: Store, old: Exercise?) {
             RoundButton(glyph, "$id icon", color = if (id == icon) Tone.Night else Tone.Ink, fill = if (id == icon) Tone.Ember else null) { icon = id }
         }
     }
-    Segments(listOf("reps", "sec", "min"), unit, { it }, Modifier.fillMaxWidth(), Tone.Ember) { unit = it }
+    Segments(listOf("reps", "sec", "min", "km"), unit, { it }, Modifier.fillMaxWidth(), Tone.Ember) { unit = it }
     Rolling("$goal $unit a day", 32.sp, Modifier.align(Alignment.CenterHorizontally))
     Ruler(goal.toDouble(), { goal = it.toInt() }, 1.0, 500.0, 1.0, Tone.Ember, "Daily goal", { "${it.toInt()} $unit" })
     PrimaryButton("Save", Tone.Ember, Modifier.fillMaxWidth(), enabled = name.isNotBlank()) {

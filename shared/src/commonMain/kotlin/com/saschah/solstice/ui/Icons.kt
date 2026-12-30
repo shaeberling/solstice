@@ -26,6 +26,7 @@ enum class Glyph(val path: String) {
     Squat("M13 3.200a1.800 1.800 0 1 0 .01 0z M12.500 8l-4 5h6l-1.500 4 2 4 M12.500 9.500h6"),
     Core("M3 17h18 M4 14l5-1 4-4 4 5 4 .500 M14.500 4.500a1.800 1.800 0 1 0 .01 0z"),
     Run("M14.500 3.200a1.800 1.800 0 1 0 .01 0z M7 9l4-2 3 1.500 2 3h3 M12 8l-2 5 3.500 2.500L13 21 M10 13l-2 4H4"),
+    Bike("M6 12.500a4 4 0 1 0 .01 0z M18 12.500a4 4 0 1 0 .01 0z M6 16.500l3.500-7H16l-4 7H6 M9.500 9.500l2.500 7 M7.500 6.500h3 M9 6.500l.500 3 M18 16.500L15.200 6H18"),
     Stretch("M12 3.200a1.800 1.800 0 1 0 .01 0z M12 8v6 M5 5l7 4 7-4 M12 14l-4 7 M12 14l4 7"),
     Gear("M12 9a3 3 0 1 0 .01 0z M4 7h9 M17 7h3 M4 17h3 M11 17h9"),
     Sliders("M4 7h8 M18 7h2 M15 4.500a2.500 2.500 0 1 0 .01 0z M4 17h2 M12 17h8 M9 14.500a2.500 2.500 0 1 0 .01 0z"),
@@ -50,7 +51,7 @@ enum class Glyph(val path: String) {
 
 val EXERCISE_ICONS = linkedMapOf(
     "pushup" to Glyph.Pushup, "squat" to Glyph.Squat, "dumbbell" to Glyph.Dumbbell,
-    "core" to Glyph.Core, "run" to Glyph.Run, "stretch" to Glyph.Stretch,
+    "core" to Glyph.Core, "run" to Glyph.Run, "bike" to Glyph.Bike, "stretch" to Glyph.Stretch,
 )
 
 @Composable
