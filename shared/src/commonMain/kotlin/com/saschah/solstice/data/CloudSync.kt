@@ -27,7 +27,7 @@ class CloudSync(private val dao: AppDao, private val cloud: Cloud, private val f
     @Serializable private data class WeightDoc(val timeMs: Long, val kg: Double)
     @Serializable private data class ExerciseDoc(val name: String, val icon: String, val unit: String, val dailyGoal: Int, val createdDay: Day, val archived: Boolean = false)
     /** [exercise] is the exercise's id in the cloud, since row numbers differ between phones. */
-    @Serializable private data class SetDoc(val exercise: String, val timeMs: Long, val day: Day, val amount: Int)
+    @Serializable private data class SetDoc(val exercise: String, val timeMs: Long, val day: Day, val amount: Double)
 
     /** A row here: its id and its content, or null content if it can't be sent yet. */
     private class Row(val localId: String, val data: String?)
@@ -192,7 +192,7 @@ class CloudSync(private val dao: AppDao, private val cloud: Cloud, private val f
     }
 
     companion object {
-        /** Raise this with every change to what is stored: a new field, a new kind or a new meaning. */
-        const val FORMAT = 1
+        /** Raise this with every change to what is stored: a new field, a new kind or a new meaning. 2: amounts have decimals. */
+        const val FORMAT = 2
     }
 }

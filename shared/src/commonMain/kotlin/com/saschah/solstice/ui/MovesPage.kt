@@ -14,8 +14,11 @@ import androidx.compose.ui.unit.sp
 import com.saschah.solstice.data.AppState
 import com.saschah.solstice.data.Exercise
 import com.saschah.solstice.data.Store
+import com.saschah.solstice.data.sourceName
 import com.saschah.solstice.model.*
+import com.saschah.solstice.rememberHealthConnector
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 @Composable
 fun MovesPage(store: Store, state: AppState) {
@@ -35,6 +38,9 @@ fun MovesPage(store: Store, state: AppState) {
             Segments(listOf(false, true), month, { if (it) "This month" else "This week" }, Modifier.fillMaxWidth().rise(0), Tone.Ember) { month = it }
             state.exercises.forEachIndexed { i, e -> key(e.id) { ExerciseRow(store, state, e, month, i + 1) } }
         }
+        if (state.biking == null && state.rides.isNotEmpty()) GlassButton("Add biking, 5 km a day", Modifier.fillMaxWidth(), Glyph.Bike) {
+            store.saveExercise(Exercise(name = "Biking", icon = "bike", unit = "km", dailyGoal = 5, createdDay = today()))
+        }
     }
 }
 
@@ -42,13 +48,14 @@ fun MovesPage(store: Store, state: AppState) {
 private class Period(state: AppState, e: Exercise, month: Boolean) {
     val today = today()
     val sets = state.sets.filter { it.exerciseId == e.id }
-    private val byDay = sets.groupBy { it.day }.mapValues { (_, s) -> s.sumOf { it.amount } }
-    val done = byDay[today] ?: 0
+    private val byDay = state.amounts(e)
+    val done = byDay[today] ?: 0.0
     val start = if (month) today.monthStart() else today.weekStart()
     val length = if (month) today.monthLength() else 7
     val pace = pace(byDay, e.dailyGoal, start, length, today)
-    val paceText = when { pace.diff > 0 -> "${pace.diff.grouped()} ahead"; pace.diff < 0 -> "${abs(pace.diff).grouped()} behind"; else -> "On pace" }
-    fun describe(i: Int) = "${(start + i).short()}: ${pace.days[i]}"
+    val paceText = when { abs(pace.diff) < 0.05 -> "On pace"; pace.diff > 0 -> "${pace.diff.amount()} ahead"; else -> "${(-pace.diff).amount()} behind" }
+    val rides = if (e.id == state.biking?.id) state.rides.filter { it.day in start until start + length } else emptyList()
+    fun describe(i: Int) = "${(start + i).short()}: ${pace.days[i].amount()}"
 }
 
 @Composable
@@ -68,13 +75,13 @@ private fun ExerciseRow(store: Store, state: AppState, e: Exercise, month: Boole
 
     Card(order = order, onClick = ::open, label = "Open ${e.name}", padding = PaddingValues(12.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            SunRing(p.done.toFloat() / e.dailyGoal, Tone.Ember, Modifier.size(50.dp), 4.5.dp, burst = { burst.value }) { Icon(EXERCISE_ICONS[e.icon] ?: Glyph.Dumbbell, size = 20.dp) }
+            SunRing((p.done / e.dailyGoal).toFloat(), Tone.Ember, Modifier.size(50.dp), 4.5.dp, burst = { burst.value }) { Icon(EXERCISE_ICONS[e.icon] ?: Glyph.Dumbbell, size = 20.dp) }
             Column(Modifier.weight(1f)) {
                 Label(e.name, weight = FontWeight.Medium, maxLines = 1)
-                Note("${p.done} of ${e.dailyGoal} ${e.unit}")
+                Note("${p.done.amount()} of ${e.dailyGoal} ${e.unit}")
                 Note(p.paceText)
             }
-            key(month) { MiniBars(p.pace.days.map { it.toDouble() }, e.dailyGoal.toDouble(), Tone.Ember, (p.today - p.start).toInt(), p::describe, Modifier.size(96.dp, 44.dp)) }
+            key(month) { MiniBars(p.pace.days, e.dailyGoal.toDouble(), Tone.Ember, (p.today - p.start).toInt(), p::describe, Modifier.size(96.dp, 44.dp)) }
             RoundButton(Glyph.Plus, "Log ${e.name}", size = 40.dp, onClick = ::open)
         }
     }
@@ -88,25 +95,33 @@ private fun ColumnScope.LogExercise(store: Store, id: Long, month: Boolean) {
     val state = loaded?.state ?: return
     val e = state.exercises.firstOrNull { it.id == id } ?: return
     val p = Period(state, e, month)
-    var amount by remember { mutableStateOf(p.sets.lastOrNull()?.amount ?: quickAmounts(e.dailyGoal)[1]) }
+    var amount by remember { mutableStateOf(p.sets.lastOrNull()?.amount ?: quickAmounts(e.dailyGoal)[1].toDouble()) }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) { Heading(e.name); Note("${p.done} of ${e.dailyGoal} ${e.unit} today") }
+        Column(Modifier.weight(1f)) { Heading(e.name); Note("${p.done.amount()} of ${e.dailyGoal} ${e.unit} today") }
         RoundButton(Glyph.Pencil, "Edit ${e.name}", size = 44.dp, color = Tone.Soft) { sheets.open { EditExercise(store, e) } }
     }
-    Rolling("$amount ${e.unit}", 44.sp, Modifier.align(Alignment.CenterHorizontally))
-    Ruler(amount.toDouble(), { amount = it.toInt() }, 1.0, 500.0, 1.0, Tone.Ember, "Amount", { "${it.toInt()} ${e.unit}" })
+    Rolling("${amount.amount()} ${e.unit}", 44.sp, Modifier.align(Alignment.CenterHorizontally))
+    Ruler(amount, { amount = (it * 10).roundToInt() / 10.0 }, 1.0, 500.0, if (e.unit == "km") 0.1 else 1.0, Tone.Ember, "Amount", { "${it.amount()} ${e.unit}" })
     PrimaryButton("Add", Tone.Ember, Modifier.fillMaxWidth(), glyph = Glyph.Plus) { store.addSet(e, amount); sheets.close() }
     val last = p.sets.lastOrNull { it.day == p.today }
-    if (last != null) GlassButton("Undo last (${last.amount})", Modifier.fillMaxWidth(), Glyph.Undo) { store.deleteSet(last) }
+    if (last != null) GlassButton("Undo last (${last.amount.amount()})", Modifier.fillMaxWidth(), Glyph.Undo) { store.deleteSet(last) }
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-        Note("${if (month) "This month" else "This week"}: ${p.pace.done.grouped()} of ${p.pace.goal.grouped()}")
+        Note("${if (month) "This month" else "This week"}: ${p.pace.done.amount()} of ${p.pace.goal.grouped()}")
         Label(p.paceText, weight = FontWeight.SemiBold)
     }
     Bars(
-        p.pace.days.map { it.toDouble() }, e.dailyGoal.toDouble(),
+        p.pace.days, e.dailyGoal.toDouble(),
         List(p.length) { i -> if (month) (if (i == 0 || (i + 1) % 5 == 0) "${i + 1}" else "") else (p.start + i).weekday() },
         Tone.Ember, p::describe, height = 112.dp, today = (p.today - p.start).toInt(), goalLabel = "Goal ${e.dailyGoal}",
     )
+    p.rides.takeLast(5).asReversed().forEach { r ->
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            Note("${r.startMs.whenLabel()}, ${sourceName(r.origin)}")
+            Label(listOfNotNull("${r.km.fixed()} km", r.kcal?.let { "${it.roundToInt().grouped()} kcal" }).joinToString(", "), size = 15.sp)
+        }
+    }
+    val ridesOff by store.ridesOff.collectAsState()
+    if (ridesOff && e.id == state.biking?.id) GlassButton("Import bike rides", Modifier.fillMaxWidth(), Glyph.Heart, onClick = rememberHealthConnector { store.sync() })
 }
 
 @Composable

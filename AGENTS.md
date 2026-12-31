@@ -22,8 +22,10 @@ adb shell am start -S -n com.saschah.solstice/.MainActivity --ez demo true --ei 
 
 - **Weight and calories come through Health Connect**, not vendor APIs. Withings and Google Health each need their
   Health Connect sync turned on. Once Withings has written a weight, weights from other apps are ignored (they are copies).
-- **Active calories**: the active-calories record if there is one, else total calories minus resting burn for the time
+- **Active calories**: the active-calories records if there are any, else total calories minus resting burn for the time
   covered, from the busiest single app. Health Connect's own total aggregate is avoided: it pads gaps with a guess.
+- **Bike rides** (`model/Rides.kt`) live in their own table, not in `SetLog`, so they never reach the cloud. Overlapping
+  rides from two apps count once. `ActiveRow` leaves ride time out and `Ride.kcal` stands for it: always write both together.
 - **USDA**: use POST. The same search as a GET is randomly refused with 400. `DEMO_KEY` allows about 10 requests an hour.
 - **Cloud sync** compares rows with `CloudItem`, the last state both sides agreed on, so nothing else has to track
   changes. A new synced field needs a default value,

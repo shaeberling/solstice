@@ -47,8 +47,8 @@ class PrivacyActivity : Activity() {
         setContentView(TextView(this).apply {
             setPadding(pad, pad * 3, pad, pad)
             textSize = 17f
-            text = "Solstice reads your weight and burned calories from Health Connect for your weight chart and " +
-                "daily calorie target. This data stays on your phone and in your own encrypted Android backup. " +
+            text = "Solstice reads your weight, burned calories and bike rides from Health Connect for your weight chart, " +
+                "daily calorie target and exercises. This data stays on your phone and in your own encrypted Android backup. " +
                 "If you turn on cloud sync, your settings, goals (with the weight you started from), fasts, meals, exercises and the " +
                 "weights you typed in are stored in Google Firebase, where the developer could read them. You can delete them in Settings. " +
                 "Solstice writes nothing to Health Connect.\n\nPhotos and descriptions of meals go to the AI model you " +

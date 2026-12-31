@@ -1,14 +1,15 @@
 package com.saschah.solstice.model
 
 import kotlin.math.max
+import kotlin.math.roundToInt
 
 data class Pace(
-    val done: Int,
+    val done: Double,
     /** The goal for the whole period. */
     val goal: Int,
     /** Ahead (+) or behind (−) the daily goal so far. */
-    val diff: Int,
-    val days: List<Int>,
+    val diff: Double,
+    val days: List<Double>,
 )
 
 /**
@@ -16,13 +17,19 @@ data class Pace(
  * today's goal already pays off earlier days. Every exercise counts from the [start] of the period, also
  * one that was added halfway through.
  */
-fun pace(byDay: Map<Day, Int>, dailyGoal: Int, start: Day, length: Int, today: Day): Pace {
-    val days = (0 until length).map { byDay[start + it] ?: 0 }
+fun pace(byDay: Map<Day, Double>, dailyGoal: Int, start: Day, length: Int, today: Day): Pace {
+    val days = (0 until length).map { byDay[start + it] ?: 0.0 }
     val end = start + length
     val finished = (minOf(today, end) - start).coerceAtLeast(0).toInt()
-    val before = (start until minOf(today, end)).sumOf { byDay[it] ?: 0 }
-    val extra = if (today in start until end) max(0, (byDay[today] ?: 0) - dailyGoal) else 0
+    val before = (start until minOf(today, end)).sumOf { byDay[it] ?: 0.0 }
+    val extra = if (today in start until end) max(0.0, (byDay[today] ?: 0.0) - dailyGoal) else 0.0
     return Pace(days.sum(), dailyGoal * length, before + extra - dailyGoal * finished, days)
+}
+
+/** "12", or "12.5" if it isn't whole. */
+fun Double.amount(): String {
+    val tenths = (this * 10).roundToInt()
+    return (tenths / 10).grouped() + if (tenths % 10 == 0) "" else ".${tenths % 10}"
 }
 
 /** Three handy set sizes for a daily goal, e.g. 100 -> 10, 25, 50. */

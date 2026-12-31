@@ -54,6 +54,7 @@ data class Meal(
 @Entity(indices = [Index("timeMs")])
 data class WeightRow(@PrimaryKey val id: String, val timeMs: Long, val kg: Double, val origin: String)
 
+/** Active calories outside of bike rides. */
 @Entity
 data class ActiveRow(@PrimaryKey val day: Day, val kcal: Double)
 
@@ -76,7 +77,20 @@ data class SetLog(
     val exerciseId: Long,
     val timeMs: Long,
     val day: Day,
-    val amount: Int,
+    val amount: Double,
+)
+
+/** A bike ride from Health Connect. Never sent to the cloud. */
+@Entity(indices = [Index("day")])
+data class Ride(
+    @PrimaryKey val id: String,
+    val startMs: Long,
+    val endMs: Long,
+    val day: Day,
+    val km: Double,
+    /** Active calories. The day's [ActiveRow] leaves them out. */
+    val kcal: Double?,
+    val origin: String,
 )
 
 /** What this phone and the cloud last agreed on for one row. [id] is its id in the cloud, [localId] its id here. */
@@ -126,6 +140,19 @@ interface AppDao {
 
     @Query("SELECT * FROM ActiveRow WHERE day >= :from") fun active(from: Day): Flow<List<ActiveRow>>
     @Upsert suspend fun saveActive(rows: List<ActiveRow>)
+    @Query("DELETE FROM ActiveRow WHERE day IN (:days)") suspend fun deleteActive(days: List<Day>)
+    @Query("SELECT * FROM Ride WHERE day >= :from ORDER BY startMs") fun rides(from: Day): Flow<List<Ride>>
+    @Query("DELETE FROM Ride WHERE day >= :from") suspend fun clearRides(from: Day)
+    @Upsert suspend fun saveRides(rides: List<Ride>)
+
+    /** Rides and the activity around them change together, or a ride would count twice or not at all. */
+    @Transaction
+    suspend fun replaceActivity(from: Day, rides: List<Ride>, active: List<ActiveRow>, untracked: List<Day>) {
+        clearRides(from)
+        saveRides(rides)
+        deleteActive(untracked)
+        saveActive(active)
+    }
 
     @Query("SELECT * FROM Exercise WHERE archived = 0 ORDER BY id") fun exercises(): Flow<List<Exercise>>
     @Upsert suspend fun save(exercise: Exercise): Long
@@ -153,9 +180,9 @@ interface AppDao {
 }
 
 @Database(
-    entities = [ProfileRow::class, Fast::class, Meal::class, WeightRow::class, ActiveRow::class, Exercise::class, SetLog::class, CloudItem::class, CloudState::class],
-    version = 3,
-    autoMigrations = [AutoMigration(1, 2), AutoMigration(2, 3)],
+    entities = [ProfileRow::class, Fast::class, Meal::class, WeightRow::class, ActiveRow::class, Exercise::class, SetLog::class, Ride::class, CloudItem::class, CloudState::class],
+    version = 4,
+    autoMigrations = [AutoMigration(1, 2), AutoMigration(2, 3), AutoMigration(3, 4)],
 )
 @TypeConverters(Converters::class)
 @ConstructedBy(AppDbConstructor::class)

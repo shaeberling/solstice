@@ -37,9 +37,10 @@ const val WITHINGS = "com.withings.wiscale2"
 const val KEY_OPENROUTER = "openrouter"
 const val KEY_USDA = "usda"
 
-/** The app a weigh-in came from, by the name people know it. */
+/** The app a weigh-in or ride came from, by the name people know it. */
 fun sourceName(origin: String) = when (origin) {
     WITHINGS -> "Withings"
+    STRAVA -> "Strava"
     "com.fitbit.FitbitMobile" -> "Google Health"
     "com.google.android.apps.fitness" -> "Google Fit"
     "" -> "Manual"
@@ -56,6 +57,7 @@ data class AppState(
     val active: Map<Day, Double>,
     val exercises: List<Exercise>,
     val sets: List<SetLog>,
+    val rides: List<Ride>,
 ) {
     val units = Units(profile.imperial)
     val trend: List<WeighIn> = trend(weights)
@@ -64,10 +66,21 @@ data class AppState(
     val running: Fast? get() = fasts.firstOrNull { it.endMs == null }
     val finished: List<Fast> get() = fasts.filter { it.endMs != null }
 
+    /** The exercise that rides count for. */
+    val biking: Exercise? = exercises.filter { it.icon == "bike" }.let { bikes -> bikes.firstOrNull { it.unit == "km" } ?: bikes.firstOrNull { it.unit == "min" } }
+
+    /** What was done per day, typed in or ridden. */
+    fun amounts(e: Exercise): Map<Day, Double> {
+        val typed = sets.filter { it.exerciseId == e.id }.map { it.day to it.amount }
+        val ridden = if (e.id == biking?.id) rides.map { it.day to if (e.unit == "km") it.km else (it.endMs - it.startMs) / 60_000.0 } else emptyList()
+        return (typed + ridden).groupBy({ it.first }, { it.second }).mapValues { it.value.sum() }
+    }
+
     fun mealsOn(day: Day) = meals.filter { it.day == day }
     fun budget(day: Day): DayBudget = dayBudget(
         profile, currentKg, day.date().year, day, active[day],
         mealsOn(day).sumOf { m -> m.items.sumOf { it.kcal } },
+        rides.filter { it.day == day }.sumOf { it.kcal ?: 0.0 },
     )
 }
 
@@ -94,18 +107,21 @@ class Store(private val platform: Platform, private val scope: CoroutineScope = 
     private val cloudLock = Mutex()
 
     val healthStatus = MutableStateFlow(HealthStatus.Disconnected)
+    /** Connected, but without permission to read bike rides. */
+    val ridesOff = MutableStateFlow(false)
     val syncError = MutableStateFlow<String?>(null)
     val hasAiKey = MutableStateFlow(key(KEY_OPENROUTER) != null)
     private val syncing = Mutex()
 
-    private val logs: Flow<Triple<List<Meal>, List<Exercise>, List<SetLog>>> =
-        combine(dao.meals(today() - 400), dao.exercises(), dao.sets(today() - 400), ::Triple)
+    private class Logs(val meals: List<Meal>, val exercises: List<Exercise>, val sets: List<SetLog>, val rides: List<Ride>)
+    private val logs: Flow<Logs> =
+        combine(dao.meals(today() - 400), dao.exercises(), dao.sets(today() - 400), dao.rides(today() - 400), ::Logs)
 
     val loaded: StateFlow<Loaded?> = combine(
         dao.profile(), dao.fasts(), logs, dao.weights(), dao.active(today() - 400),
-    ) { profile, fasts, (meals, exercises, sets), weights, active ->
+    ) { profile, fasts, log, weights, active ->
         Loaded(profile?.let {
-            AppState(it.profile, fasts, meals, preferScale(weights), weights, active.associate { a -> a.day to a.kcal }, exercises, sets)
+            AppState(it.profile, fasts, log.meals, preferScale(weights), weights, active.associate { a -> a.day to a.kcal }, log.exercises, log.sets, log.rides)
         })
     }.stateIn(scope, SharingStarted.Eagerly, null)
 
@@ -205,7 +221,7 @@ class Store(private val platform: Platform, private val scope: CoroutineScope = 
     // Moves -----------------------------------------------------------------
 
     fun saveExercise(e: Exercise) = scope.launch { dao.save(e) }
-    fun addSet(e: Exercise, amount: Int) = scope.launch {
+    fun addSet(e: Exercise, amount: Double) = scope.launch {
         val now = nowMs()
         dao.save(SetLog(exerciseId = e.id, timeMs = now, day = dayOf(now), amount = amount))
     }
@@ -224,10 +240,26 @@ class Store(private val platform: Platform, private val scope: CoroutineScope = 
             val profile = dao.profile().first()?.profile ?: Profile()
             val kg = preferScale(dao.weights().first()).lastOrNull()?.kg ?: 75.0
             val rest = bmr(profile, kg, today.date().year)
-            dao.saveActive((today - 29..today).mapNotNull { day ->
-                val kcal = platform.health.activeKcal(day) ?: activeFromTotals(platform.health.totals(day), rest)
-                kcal?.let { ActiveRow(day, it) }
-            })
+            // Always reaches back to the start of the month.
+            val from = today - 30
+            val found = platform.health.rides(from.startMs(), nowMs())
+            ridesOff.value = found == null
+            val rides = found?.let(::pickRides)?.map { r ->
+                val kcal = burnDuring(platform.health.activeBurn(r.startMs, r.endMs), r.origin, r.startMs, r.endMs, 0.0)
+                    ?: burnDuring(platform.health.totalBurn(r.startMs, r.endMs), r.origin, r.startMs, r.endMs, rest)
+                Ride(r.id, r.startMs, r.endMs, dayOf(r.startMs), r.km, kcal, r.origin)
+            } ?: dao.rides(from).first()
+            val burns = rides.map { RideBurn(it.startMs, it.endMs, it.kcal) }
+            val active = (from..today).associateWith { day ->
+                val start = day.startMs()
+                val end = (day + 1).startMs()
+                burnOutsideRides(platform.health.activeBurn(start, end), burns, 0.0)
+                    ?: burnOutsideRides(platform.health.totalBurn(start, end), burns, rest)
+            }
+            dao.replaceActivity(
+                from, rides, active.mapNotNull { (day, kcal) -> kcal?.let { ActiveRow(day, it) } },
+                untracked = rides.map { it.day }.filter { active[it] == null },
+            )
             syncError.value = null
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e

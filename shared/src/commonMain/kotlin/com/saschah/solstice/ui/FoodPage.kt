@@ -156,6 +156,7 @@ private fun BudgetCard(b: DayBudget, totals: Totals) = Card(order = 0) {
         Fact("Goal", (if (b.goalGap > 0) "+" else "") + b.goalGap.grouped())
         Fact("= Target", b.target.grouped())
     }
+    if (b.rides > 0) Note("Active includes ${b.rides.grouped()} kcal from biking")
     if (b.capped) Note("Your goal needs too large a deficit. Target is capped.")
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
         Fact("Eaten", b.eaten.grouped())

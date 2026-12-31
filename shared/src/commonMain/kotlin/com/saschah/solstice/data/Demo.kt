@@ -36,7 +36,13 @@ fun seedDemo(db: AppDb) = runBlocking {
         val id = dao.save(Exercise(name = name, icon = icon, unit = "reps", dailyGoal = goal, createdDay = today - 20))
         for (d in 0L..20) {
             val amount = ((goal * (0.95 + 0.4 * sin(d * 1.1 + n * 2))) / 5).toInt() * 5
-            if (amount > 0) dao.save(SetLog(exerciseId = id, timeMs = (today - d).atMs(8), day = today - d, amount = if (d == 0L) amount / 2 else amount))
+            if (amount > 0) dao.save(SetLog(exerciseId = id, timeMs = (today - d).atMs(8), day = today - d, amount = (if (d == 0L) amount / 2 else amount).toDouble()))
         }
     }
+    dao.save(Exercise(name = "Biking", icon = "bike", unit = "km", dailyGoal = 6, createdDay = today - 20))
+    dao.saveRides(listOf(1L, 3L, 6L, 10L, 15L).map { d ->
+        val km = 14.6 + 5 * sin(d * 1.7)
+        val start = (today - d).atMs(17, 20)
+        Ride("r$d", start, start + (km * 190_000).toLong(), today - d, km, km * 21, STRAVA)
+    })
 }

@@ -5,7 +5,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import com.saschah.solstice.data.AppDb
 import com.saschah.solstice.data.WeightRow
 import com.saschah.solstice.model.BurnRecord
-import com.saschah.solstice.model.Day
+import com.saschah.solstice.model.RideRecord
 import com.saschah.solstice.net.FirebaseConfig
 import io.ktor.client.HttpClient
 import io.ktor.client.HttpClientConfig
@@ -16,10 +16,12 @@ enum class HealthStatus { Unavailable, NeedsUpdate, Disconnected, Connected }
 interface Health {
     suspend fun status(): HealthStatus
     suspend fun weights(sinceMs: Long): List<WeightRow>
-    /** Active calories measured on [day], or null if nothing recorded any. */
-    suspend fun activeKcal(day: Day): Double?
-    /** Total-calorie records on [day], for trackers that write no active calories. */
-    suspend fun totals(day: Day): List<BurnRecord>
+    /** Records of active calories. */
+    suspend fun activeBurn(fromMs: Long, toMs: Long): List<BurnRecord>
+    /** Records of total calories, for trackers that write no active ones. */
+    suspend fun totalBurn(fromMs: Long, toMs: Long): List<BurnRecord>
+    /** Bike rides from every app, or null without permission to read them. */
+    suspend fun rides(fromMs: Long, toMs: Long): List<RideRecord>?
 }
 
 /** API keys, kept out of the database and out of backups. */
@@ -47,7 +49,7 @@ class PhotoPicker(val camera: () -> Unit, val gallery: () -> Unit)
 
 /** Hands over an upright JPEG of at most about 1280 px. Null where the platform has no picker yet. */
 @Composable expect fun rememberPhotoPicker(onPhoto: (ByteArray) -> Unit): PhotoPicker?
-/** Asks for read access to weight and calories. */
+/** Asks for read access to weight, calories and bike rides. */
 @Composable expect fun rememberHealthConnector(onDone: () -> Unit): () -> Unit
 /** Asks for a Google account and hands over its ID token, or a message if that failed. */
 @Composable expect fun rememberGoogleSignIn(webClientId: String, onToken: (String) -> Unit, onError: (String) -> Unit): () -> Unit

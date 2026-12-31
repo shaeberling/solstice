@@ -12,10 +12,12 @@ import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.HealthConnectFeatures
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.ActiveCaloriesBurnedRecord
+import androidx.health.connect.client.records.DistanceRecord
+import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
 import androidx.health.connect.client.records.WeightRecord
-import androidx.health.connect.client.request.AggregateRequest
+import androidx.health.connect.client.records.metadata.DataOrigin
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import androidx.room.Room
@@ -23,8 +25,7 @@ import com.saschah.solstice.data.AppDb
 import com.saschah.solstice.data.WeightRow
 import com.saschah.solstice.data.open
 import com.saschah.solstice.model.BurnRecord
-import com.saschah.solstice.model.Day
-import com.saschah.solstice.model.startMs
+import com.saschah.solstice.model.RideRecord
 import com.saschah.solstice.net.FirebaseConfig
 import io.ktor.client.HttpClient
 import io.ktor.client.HttpClientConfig
@@ -68,11 +69,11 @@ class HealthConnect(private val context: Context) : Health {
 
     private suspend fun granted(vararg p: String) = client.permissionController.getGrantedPermissions().containsAll(p.toList())
 
-    private suspend fun <T : Record> readAll(type: KClass<T>, from: Long, to: Long): List<T> = buildList {
+    private suspend fun <T : Record> readAll(type: KClass<T>, from: Long, to: Long, origins: Set<DataOrigin> = emptySet()): List<T> = buildList {
         var token: String? = null
         do {
             val r = client.readRecords(
-                ReadRecordsRequest(type, TimeRangeFilter.between(Instant.ofEpochMilli(from), Instant.ofEpochMilli(to)), pageToken = token)
+                ReadRecordsRequest(type, TimeRangeFilter.between(Instant.ofEpochMilli(from), Instant.ofEpochMilli(to)), origins, pageToken = token)
             )
             addAll(r.records)
             token = r.pageToken
@@ -86,18 +87,34 @@ class HealthConnect(private val context: Context) : Health {
         }
     }
 
-    override suspend fun activeKcal(day: Day): Double? {
-        if (!granted(ACTIVE)) return null
-        val range = TimeRangeFilter.between(Instant.ofEpochMilli(day.startMs()), Instant.ofEpochMilli((day + 1).startMs()))
-        return client.aggregate(AggregateRequest(setOf(ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL), range))[
-            ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL]?.inKilocalories
+    override suspend fun activeBurn(fromMs: Long, toMs: Long): List<BurnRecord> {
+        if (!granted(ACTIVE)) return emptyList()
+        return readAll(ActiveCaloriesBurnedRecord::class, fromMs, toMs).map {
+            BurnRecord(it.metadata.dataOrigin.packageName, it.startTime.toEpochMilli(), it.endTime.toEpochMilli(), it.energy.inKilocalories)
+        }
     }
 
     /** Records, not the aggregate: Health Connect pads that with a resting burn of its own guess. */
-    override suspend fun totals(day: Day): List<BurnRecord> {
+    override suspend fun totalBurn(fromMs: Long, toMs: Long): List<BurnRecord> {
         if (!granted(TOTAL)) return emptyList()
-        return readAll(TotalCaloriesBurnedRecord::class, day.startMs(), (day + 1).startMs()).map {
+        return readAll(TotalCaloriesBurnedRecord::class, fromMs, toMs).map {
             BurnRecord(it.metadata.dataOrigin.packageName, it.startTime.toEpochMilli(), it.endTime.toEpochMilli(), it.energy.inKilocalories)
+        }
+    }
+
+    override suspend fun rides(fromMs: Long, toMs: Long): List<RideRecord>? {
+        if (!granted(EXERCISE, DISTANCE)) return null
+        return readAll(ExerciseSessionRecord::class, fromMs, toMs).filter { it.exerciseType in BIKING }.map {
+            // Only distance from the app that recorded the ride: others may have counted steps meanwhile. Records again,
+            // since the aggregate leaves out apps that aren't in Health Connect's priority list.
+            val from = it.startTime.toEpochMilli()
+            val to = it.endTime.toEpochMilli()
+            val km = readAll(DistanceRecord::class, from, to, setOf(it.metadata.dataOrigin)).sumOf { d ->
+                val start = d.startTime.toEpochMilli()
+                val end = d.endTime.toEpochMilli()
+                d.distance.inKilometers * (minOf(end, to) - maxOf(start, from)).coerceAtLeast(0) / (end - start)
+            }
+            RideRecord(it.metadata.id, it.metadata.dataOrigin.packageName, from, to, km)
         }
     }
 
@@ -105,7 +122,10 @@ class HealthConnect(private val context: Context) : Health {
         private val WEIGHT = HealthPermission.getReadPermission(WeightRecord::class)
         private val ACTIVE = HealthPermission.getReadPermission(ActiveCaloriesBurnedRecord::class)
         private val TOTAL = HealthPermission.getReadPermission(TotalCaloriesBurnedRecord::class)
-        val REQUIRED = setOf(WEIGHT, ACTIVE, TOTAL)
+        private val EXERCISE = HealthPermission.getReadPermission(ExerciseSessionRecord::class)
+        private val DISTANCE = HealthPermission.getReadPermission(DistanceRecord::class)
+        private val BIKING = setOf(ExerciseSessionRecord.EXERCISE_TYPE_BIKING, ExerciseSessionRecord.EXERCISE_TYPE_BIKING_STATIONARY)
+        val REQUIRED = setOf(WEIGHT, ACTIVE, TOTAL, EXERCISE, DISTANCE)
 
         /** Plus readings older than 30 days, where the phone's Health Connect can grant that. */
         fun toRequest(context: Context): Set<String> {

@@ -37,9 +37,11 @@
 - **Food:** log a meal with a photo, a description or a database search. Every item can be edited.
 - **Weight:** set a target weight and date, and compare your weight with the plan.
 - **Exercise:** daily goals for push-ups, squats or anything else you count, by week and month.
+- **Biking:** rides are imported with their distance, and their active calories add to the daily target.
 
-Weight and burned calories come from [Health Connect](https://developer.android.com/health-and-fitness/health-connect),
-so any scale or watch whose app syncs with it should work. It was built with Withings and Google Health in mind.
+Weight, burned calories and bike rides come from [Health Connect](https://developer.android.com/health-and-fitness/health-connect),
+so any scale, watch or ride tracker whose app syncs with it should work. It was built with Withings, Google Health and
+Strava in mind.
 
 Android only for now. The shared code compiles for iOS, but there is no iOS app yet.
 

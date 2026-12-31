@@ -62,12 +62,12 @@ fun TodayPage(store: Store, state: AppState, onTab: (Tab) -> Unit, onSettings: (
             Heading("Exercise")
             if (state.exercises.isEmpty()) Note("No exercises yet")
             state.exercises.forEach { e ->
-                val done = state.sets.filter { it.exerciseId == e.id && it.day == today }.sumOf { it.amount }
+                val done = state.amounts(e)[today] ?: 0.0
                 Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                    SunRing(done.toFloat() / e.dailyGoal, Tone.Ember, Modifier.size(46.dp), 4.dp) { Icon(EXERCISE_ICONS[e.icon] ?: Glyph.Dumbbell, size = 18.dp) }
-                    Column(Modifier.weight(1f)) { Label(e.name, weight = FontWeight.Medium); Note("$done of ${e.dailyGoal} ${e.unit}") }
+                    SunRing((done / e.dailyGoal).toFloat(), Tone.Ember, Modifier.size(46.dp), 4.dp) { Icon(EXERCISE_ICONS[e.icon] ?: Glyph.Dumbbell, size = 18.dp) }
+                    Column(Modifier.weight(1f)) { Label(e.name, weight = FontWeight.Medium); Note("${done.amount()} of ${e.dailyGoal} ${e.unit}") }
                     val add = quickAmounts(e.dailyGoal)[1]
-                    GlassButton("+$add") { store.addSet(e, add) }
+                    GlassButton("+$add") { store.addSet(e, add.toDouble()) }
                 }
             }
         }

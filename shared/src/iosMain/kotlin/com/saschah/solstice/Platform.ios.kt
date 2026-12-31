@@ -11,7 +11,6 @@ import com.saschah.solstice.data.Store
 import com.saschah.solstice.data.WeightRow
 import com.saschah.solstice.data.open
 import com.saschah.solstice.model.BurnRecord
-import com.saschah.solstice.model.Day
 import com.saschah.solstice.ui.App
 import io.ktor.client.HttpClient
 import io.ktor.client.HttpClientConfig
@@ -34,8 +33,9 @@ private class IosPlatform : Platform {
     override val health = object : Health {
         override suspend fun status() = HealthStatus.Unavailable
         override suspend fun weights(sinceMs: Long) = emptyList<WeightRow>()
-        override suspend fun activeKcal(day: Day): Double? = null
-        override suspend fun totals(day: Day) = emptyList<BurnRecord>()
+        override suspend fun activeBurn(fromMs: Long, toMs: Long) = emptyList<BurnRecord>()
+        override suspend fun totalBurn(fromMs: Long, toMs: Long) = emptyList<BurnRecord>()
+        override suspend fun rides(fromMs: Long, toMs: Long) = null
     }
     override val secrets = object : Secrets {
         private val values = mutableMapOf<String, String>()

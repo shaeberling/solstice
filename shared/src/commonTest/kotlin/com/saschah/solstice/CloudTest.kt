@@ -28,6 +28,10 @@ class FakeDao : AppDao {
     override fun syncedMs(): Flow<Long?> = emptyFlow()
     override suspend fun clearSynced(fromMs: Long) = Unit
     override suspend fun saveActive(rows: List<ActiveRow>) = Unit
+    override suspend fun deleteActive(days: List<Day>) = Unit
+    override fun rides(from: Day): Flow<List<Ride>> = emptyFlow()
+    override suspend fun clearRides(from: Day) = Unit
+    override suspend fun saveRides(rides: List<Ride>) = Unit
 
     override suspend fun save(row: ProfileRow) { profile = row }
     override suspend fun save(fast: Fast): Long { val i = id(fast.id); fasts[i] = fast.copy(id = i); return i }
@@ -70,6 +74,8 @@ class FakeCloud : Cloud {
     }
 }
 
+private const val NEXT = CloudSync.FORMAT + 1
+
 class CloudTest {
     private val cloud = FakeCloud()
     private val a = FakeDao()
@@ -83,7 +89,7 @@ class CloudTest {
         d.save(Meal(timeMs = 5, day = 1, title = "Eggs", items = listOf(egg), photo = "p.jpg"))
         d.save(listOf(WeightRow("me-1", 7, 80.0, ""), WeightRow("hc", 8, 82.5, WITHINGS)))
         val e = d.save(Exercise(name = "Squats", icon = "squat", unit = "reps", dailyGoal = 50, createdDay = 1))
-        d.save(SetLog(exerciseId = e, timeMs = 9, day = 1, amount = 10))
+        d.save(SetLog(exerciseId = e, timeMs = 9, day = 1, amount = 12.5))
     }
 
     @Test fun aNewPhoneGetsEverythingButHealthDataAndPhotos() = runTest {
@@ -141,23 +147,36 @@ class CloudTest {
         // The first phone is updated and stores something the second can't read yet.
         val fast = cloud.docs.values.first { it.kind == "fast" }
         val newer = fast.data.dropLast(1).replace("1000", "3000") + ",\"note\":\"x\"}"
-        cloud.write(listOf(fast.copy(data = newer, format = 2)))
+        cloud.write(listOf(fast.copy(data = newer, format = NEXT)))
         b.deleteMeal(b.meals.keys.single())
         val writes = cloud.writes
         assertContains(assertFailsWith<ServiceException> { b.sync() }.message!!, "Update")
         assertEquals(writes, cloud.writes); assertEquals(1000, b.fasts.values.single().startMs); assertEquals(before, b.state)
         // After its own update it takes the new content, sends its own change and overwrites nothing.
-        CloudSync(b, cloud, format = 2).sync("u")
+        CloudSync(b, cloud, format = NEXT).sync("u")
         assertEquals(3000, b.fasts.values.single().startMs); assertEquals(newer, cloud.docs[fast.id]!!.data)
         assertEquals(writes + 1, cloud.writes); assertEquals("", cloud.docs.values.first { it.kind == "meal" }.data)
     }
 
     @Test fun anUpdatedAppReadsWhatItSkippedBefore() = runTest {
         fill(a); a.sync()
-        b.state = CloudState(uid = "u", cursor = "999", syncedMs = 1, format = 1)
+        b.state = CloudState(uid = "u", cursor = "999", syncedMs = 1, format = CloudSync.FORMAT)
         b.sync(); assertTrue(b.fasts.isEmpty())
-        CloudSync(b, cloud, format = 2).sync("u")
-        assertEquals(1, b.fasts.size); assertEquals(1, b.sets.size); assertEquals(2, b.state!!.format)
+        CloudSync(b, cloud, format = NEXT).sync("u")
+        assertEquals(1, b.fasts.size); assertEquals(1, b.sets.size); assertEquals(NEXT, b.state!!.format)
+    }
+
+    @Test fun wholeAmountsFromFormat1StillCount() = runTest {
+        a.save(Exercise(name = "Squats", icon = "squat", unit = "reps", dailyGoal = 50, createdDay = 1)).let { a.save(SetLog(exerciseId = it, timeMs = 9, day = 1, amount = 10.0)) }
+        a.sync()
+        val set = cloud.docs.values.first { it.kind == "set" }
+        val old = set.data.replace("10.0", "10")
+        assertNotEquals(set.data, old)
+        cloud.write(listOf(set.copy(data = old, format = 1)))
+        val writes = cloud.writes
+        b.sync(); a.sync()
+        assertEquals(10.0, b.sets.values.single().amount); assertEquals(10.0, a.sets.values.single().amount)
+        assertEquals(writes, cloud.writes)
     }
 
     @Test fun anotherAccountStartsOver() = runTest {

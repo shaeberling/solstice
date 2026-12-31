@@ -53,6 +53,7 @@ fun BodyFields(p: Profile, change: ((Profile) -> Profile) -> Unit) = Column(vert
 fun HealthRow(store: Store) {
     val status by store.healthStatus.collectAsState()
     val error by store.syncError.collectAsState()
+    val ridesOff by store.ridesOff.collectAsState()
     val connect = rememberHealthConnector { store.sync() }
     LaunchedEffect(Unit) { store.sync() }
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).card(24.dp).padding(16.dp), Arrangement.spacedBy(10.dp)) {
@@ -63,7 +64,7 @@ fun HealthRow(store: Store) {
                 Note(
                     when (status) {
                         HealthStatus.Connected -> error?.let { "Last sync failed: $it" } ?: "Connected"
-                        HealthStatus.Disconnected -> "Weight from Withings, burned calories from Google Health"
+                        HealthStatus.Disconnected -> "Weight, burned calories and bike rides"
                         HealthStatus.NeedsUpdate -> "Install or update Health Connect first."
                         HealthStatus.Unavailable -> "Not available on this device"
                     }
@@ -73,7 +74,10 @@ fun HealthRow(store: Store) {
         }
         when (status) {
             HealthStatus.Disconnected, HealthStatus.NeedsUpdate -> GlassButton(if (status == HealthStatus.NeedsUpdate) "Open Play Store" else "Connect", Modifier.fillMaxWidth(), onClick = connect)
-            HealthStatus.Connected -> Note("Sync also has to be on in the Google Health and Withings apps.")
+            HealthStatus.Connected -> {
+                Note("Sync also has to be on in the apps the data comes from, like Withings, Google Health or Strava.")
+                if (ridesOff) GlassButton("Allow bike rides", Modifier.fillMaxWidth(), Glyph.Bike, onClick = connect)
+            }
             else -> Unit
         }
     }

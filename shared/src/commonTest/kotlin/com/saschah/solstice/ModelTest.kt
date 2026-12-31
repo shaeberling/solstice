@@ -30,8 +30,8 @@ class ModelTest {
     @Test fun totalsCountOneAppAndOnlyCoveredTime() {
         val h = HOUR_MS
         val r = listOf(BurnRecord("a", 0, 12 * h, 1200.0), BurnRecord("b", 0, 12 * h, 1100.0))
-        assertEquals(300.0, activeFromTotals(r, 1800.0)!!, 0.01)
-        assertNull(activeFromTotals(emptyList(), 1800.0))
+        assertEquals(300.0, burnOutsideRides(r, emptyList(), 1800.0)!!, 0.01)
+        assertNull(burnOutsideRides(emptyList(), emptyList(), 1800.0))
     }
 
     @Test fun planLineAndDiff() {
@@ -69,11 +69,54 @@ class ModelTest {
 
     @Test fun paceForgivesTodayButCountsExtra() {
         // Mon 100, Tue 50, Wed (today) nothing yet, goal 100.
-        assertEquals(-50, pace(mapOf(0L to 100, 1L to 50), 100, 0, 7, 2).diff)
-        assertEquals(-20, pace(mapOf(0L to 100, 1L to 50, 2L to 130), 100, 0, 7, 2).diff)
+        assertEquals(-50.0, pace(mapOf(0L to 100.0, 1L to 50.0), 100, 0, 7, 2).diff)
+        assertEquals(-20.0, pace(mapOf(0L to 100.0, 1L to 50.0, 2L to 130.0), 100, 0, 7, 2).diff)
         // Added on Wednesday: Monday and Tuesday are owed like for any other.
         val p = pace(emptyMap(), 100, 0, 7, 2)
-        assertEquals(-200, p.diff); assertEquals(700, p.goal)
+        assertEquals(-200.0, p.diff); assertEquals(700, p.goal)
+    }
+
+    @Test fun amountsShowDecimalsOnlyWhenNeeded() {
+        assertEquals("12", 12.0.amount()); assertEquals("12.5", 12.5.amount()); assertEquals("0.3", (0.1 + 0.2).amount()); assertEquals("1,234", 1233.99.amount())
+    }
+
+    private val min = 60_000L
+    private fun ride(app: String, from: Long, to: Long, km: Double) = RideRecord("$app$from", app, from * min, to * min, km)
+
+    @Test fun aRideSeenByTwoAppsCountsOnce() {
+        val strava = ride(STRAVA, 60, 120, 20.0)
+        assertEquals(listOf(strava), pickRides(listOf(ride("watch", 58, 121, 21.0), strava)))
+        // One app split it, the other didn't. The next ride only the watch saw.
+        val parts = listOf(ride(STRAVA, 60, 80, 8.0), ride(STRAVA, 85, 120, 12.0)); val later = ride("watch", 300, 330, 7.0)
+        assertEquals(parts + later, pickRides(parts + later + ride("watch", 58, 121, 21.0)))
+        // Strava without a distance is no help.
+        val watch = ride("watch", 58, 121, 21.0)
+        assertEquals(listOf(watch), pickRides(listOf(ride(STRAVA, 60, 120, 0.0), watch)))
+    }
+
+    @Test fun rideCaloriesComeFromTheRidesAppWithoutRest() {
+        val r = listOf(BurnRecord(STRAVA, 0, 60 * min, 475.0), BurnRecord("watch", 0, 60 * min, 375.0))
+        assertEquals(400.0, burnDuring(r, STRAVA, 0, 60 * min, 1800.0)!!, 0.01)
+        assertEquals(300.0, burnDuring(r.drop(1), STRAVA, 0, 60 * min, 1800.0)!!, 0.01)
+        assertNull(burnDuring(r, STRAVA, 60 * min, 90 * min, 1800.0))
+    }
+
+    @Test fun rideTimeIsLeftOutOfTheDay() {
+        val rides = listOf(RideBurn(60 * min, 120 * min, 400.0))
+        // A watch with a record a minute: 2 active kcal a minute, the ride's included.
+        val fine = (0L until 600).map { BurnRecord("watch", it * min, (it + 1) * min, 2 + 1.25) }
+        assertEquals(1080.0, burnOutsideRides(fine, rides, 1800.0)!!, 0.01)
+        // One record for the whole day holds the ride's calories, not a tenth of its own.
+        val coarse = listOf(BurnRecord("watch", 0, 1440 * min, 2500.0))
+        assertEquals(300.0, burnOutsideRides(coarse, rides, 1800.0)!!, 0.01)
+    }
+
+    @Test fun aRideNeverLowersTheTarget() {
+        // Nothing but the ride was recorded, so the usual assumption stays and the ride comes on top.
+        val only = listOf(BurnRecord(STRAVA, 60 * min, 120 * min, 475.0))
+        assertNull(burnOutsideRides(only, listOf(RideBurn(60 * min, 120 * min, 400.0)), 1800.0))
+        val without = dayBudget(me, 80.0, 2026, 0, null, 0.0); val with = dayBudget(me, 80.0, 2026, 0, null, 0.0, 400.0)
+        assertEquals(without.target + 400, with.target); assertEquals(400, with.rides)
     }
 
     @Test fun calendar() {

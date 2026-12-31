@@ -34,8 +34,11 @@ const val SEDENTARY_SHARE = 0.2
 
 data class DayBudget(
     val base: Int,
+    /** Activity, [rides] included. */
     val active: Int,
-    /** True when [active] was measured, false when it is the sedentary assumption. */
+    /** Active calories of the day's bike rides. */
+    val rides: Int,
+    /** True when activity outside of rides was measured, false when it is the sedentary assumption. */
     val measured: Boolean,
     /** What the weight goal takes off (negative) or adds (positive) per day. */
     val goalGap: Int,
@@ -48,29 +51,22 @@ data class DayBudget(
     val left get() = target - eaten
 }
 
-fun dayBudget(p: Profile, weightKg: Double, year: Int, day: Day, activeKcal: Double?, eatenKcal: Double): DayBudget {
+/** [activeKcal] leaves out the time spent on rides, which [rideKcal] stands for. */
+fun dayBudget(p: Profile, weightKg: Double, year: Int, day: Day, activeKcal: Double?, eatenKcal: Double, rideKcal: Double = 0.0): DayBudget {
     val base = bmr(p, weightKg, year)
-    val active = activeKcal ?: (base * SEDENTARY_SHARE)
+    val active = (activeKcal ?: (base * SEDENTARY_SHARE)) + rideKcal
     val wanted = p.goal?.let { dailyGap(it, weightKg, day) } ?: 0.0
     val gap = wanted.coerceIn(-MAX_DAILY_GAP, MAX_DAILY_GAP)
     val floor = if (p.sex == Sex.Male) 1500.0 else 1200.0
     val target = max(floor, base + active + gap)
     return DayBudget(
-        base.roundToInt(), active.roundToInt(), activeKcal != null, gap.roundToInt(),
+        base.roundToInt(), active.roundToInt(), rideKcal.roundToInt(), activeKcal != null, gap.roundToInt(),
         capped = gap != wanted || target > base + active + gap + 0.5,
         target.roundToInt(), eatenKcal.roundToInt(),
     )
 }
 
-/** One total-calories record from a tracker; [origin] is the app that wrote it. */
-data class BurnRecord(val origin: String, val startMs: Long, val endMs: Long, val kcal: Double)
-
-/**
- * Active calories out of records of *total* calories, for trackers that write only totals.
- * Resting burn is taken off for exactly the time the records cover, and the busiest app wins:
- * adding apps up would count the same walk twice.
- */
-fun activeFromTotals(records: List<BurnRecord>, bmrPerDay: Double): Double? =
-    records.groupBy { it.origin }.values.maxOfOrNull { rs ->
-        rs.sumOf { it.kcal - bmrPerDay * (it.endMs - it.startMs) / 86_400_000.0 }.coerceAtLeast(0.0)
-    }
+/** One calories record from a tracker; [origin] is the app that wrote it. */
+data class BurnRecord(val origin: String, val startMs: Long, val endMs: Long, val kcal: Double) {
+    val length get() = endMs - startMs
+}
