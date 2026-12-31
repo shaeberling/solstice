@@ -30,8 +30,8 @@ class ModelTest {
     @Test fun totalsCountOneAppAndOnlyCoveredTime() {
         val h = HOUR_MS
         val r = listOf(BurnRecord("a", 0, 12 * h, 1200.0), BurnRecord("b", 0, 12 * h, 1100.0))
-        assertEquals(300.0, burnOutsideRides(r, emptyList(), 1800.0)!!, 0.01)
-        assertNull(burnOutsideRides(emptyList(), emptyList(), 1800.0))
+        assertEquals(300.0, burnOutsideRides(burnSources(emptyList(), r, 1800.0), emptyList())!!, 0.01)
+        assertNull(burnOutsideRides(emptyList(), emptyList()))
     }
 
     @Test fun planLineAndDiff() {
@@ -96,25 +96,38 @@ class ModelTest {
 
     @Test fun rideCaloriesComeFromTheRidesAppWithoutRest() {
         val r = listOf(BurnRecord(STRAVA, 0, 60 * min, 475.0), BurnRecord("watch", 0, 60 * min, 375.0))
-        assertEquals(400.0, burnDuring(r, STRAVA, 0, 60 * min, 1800.0)!!, 0.01)
-        assertEquals(300.0, burnDuring(r.drop(1), STRAVA, 0, 60 * min, 1800.0)!!, 0.01)
-        assertNull(burnDuring(r, STRAVA, 60 * min, 90 * min, 1800.0))
+        assertEquals(400.0, burnDuring(burnSources(emptyList(), r, 1800.0), STRAVA, 0, 60 * min)!!, 0.01)
+        assertEquals(300.0, burnDuring(burnSources(emptyList(), r.drop(1), 1800.0), STRAVA, 0, 60 * min)!!, 0.01)
+        assertNull(burnDuring(burnSources(emptyList(), r, 1800.0), STRAVA, 60 * min, 90 * min))
     }
 
     @Test fun rideTimeIsLeftOutOfTheDay() {
         val rides = listOf(RideBurn(60 * min, 120 * min, 400.0))
         // A watch with a record a minute: 2 active kcal a minute, the ride's included.
         val fine = (0L until 600).map { BurnRecord("watch", it * min, (it + 1) * min, 2 + 1.25) }
-        assertEquals(1080.0, burnOutsideRides(fine, rides, 1800.0)!!, 0.01)
+        assertEquals(1080.0, burnOutsideRides(burnSources(emptyList(), fine, 1800.0), rides)!!, 0.01)
         // One record for the whole day holds the ride's calories, not a tenth of its own.
         val coarse = listOf(BurnRecord("watch", 0, 1440 * min, 2500.0))
-        assertEquals(300.0, burnOutsideRides(coarse, rides, 1800.0)!!, 0.01)
+        assertEquals(300.0, burnOutsideRides(burnSources(emptyList(), coarse, 1800.0), rides)!!, 0.01)
+    }
+
+    @Test fun thePhonesStepCounterDoesNotHideTheWatch() {
+        val phone = listOf(BurnRecord("phone", 0, 60 * min, 180.0), BurnRecord("phone", 60 * min, 120 * min, 60.0))
+        val watch = listOf(BurnRecord("watch", 0, 60 * min, 575.0), BurnRecord("watch", 60 * min, 120 * min, 175.0))
+        val s = burnSources(phone, watch, 1800.0)
+        assertEquals(500.0, burnDuring(s, "watch", 0, 60 * min)!!, 0.01)
+        assertEquals(100.0, burnOutsideRides(s, listOf(RideBurn(0, 60 * min, 500.0)))!!, 0.01)
+    }
+
+    @Test fun aDistanceFromStepsIsNotUsed() {
+        assertEquals(0.0, pickRides(listOf(ride("watch", 0, 82, 0.26))).single().km)
+        assertEquals(0.3, pickRides(listOf(ride(STRAVA, 0, 82, 0.3))).single().km)
     }
 
     @Test fun aRideNeverLowersTheTarget() {
         // Nothing but the ride was recorded, so the usual assumption stays and the ride comes on top.
         val only = listOf(BurnRecord(STRAVA, 60 * min, 120 * min, 475.0))
-        assertNull(burnOutsideRides(only, listOf(RideBurn(60 * min, 120 * min, 400.0)), 1800.0))
+        assertNull(burnOutsideRides(burnSources(emptyList(), only, 1800.0), listOf(RideBurn(60 * min, 120 * min, 400.0))))
         val without = dayBudget(me, 80.0, 2026, 0, null, 0.0); val with = dayBudget(me, 80.0, 2026, 0, null, 0.0, 400.0)
         assertEquals(without.target + 400, with.target); assertEquals(400, with.rides)
     }

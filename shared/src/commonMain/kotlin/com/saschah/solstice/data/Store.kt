@@ -69,6 +69,9 @@ data class AppState(
     /** The exercise that rides count for. */
     val biking: Exercise? = exercises.filter { it.icon == "bike" }.let { bikes -> bikes.firstOrNull { it.unit == "km" } ?: bikes.firstOrNull { it.unit == "min" } }
 
+    /** All calories burned during a ride, rest included, as trackers show it. */
+    fun totalKcal(r: Ride): Double? = r.kcal?.let { it + bmr(profile, currentKg, r.day.date().year) * (r.endMs - r.startMs) / 86_400_000.0 }
+
     /** What was done per day, typed in or ridden. */
     fun amounts(e: Exercise): Map<Day, Double> {
         val typed = sets.filter { it.exerciseId == e.id }.map { it.day to it.amount }
@@ -240,26 +243,9 @@ class Store(private val platform: Platform, private val scope: CoroutineScope = 
             val profile = dao.profile().first()?.profile ?: Profile()
             val kg = preferScale(dao.weights().first()).lastOrNull()?.kg ?: 75.0
             val rest = bmr(profile, kg, today.date().year)
-            // Always reaches back to the start of the month.
-            val from = today - 30
-            val found = platform.health.rides(from.startMs(), nowMs())
-            ridesOff.value = found == null
-            val rides = found?.let(::pickRides)?.map { r ->
-                val kcal = burnDuring(platform.health.activeBurn(r.startMs, r.endMs), r.origin, r.startMs, r.endMs, 0.0)
-                    ?: burnDuring(platform.health.totalBurn(r.startMs, r.endMs), r.origin, r.startMs, r.endMs, rest)
-                Ride(r.id, r.startMs, r.endMs, dayOf(r.startMs), r.km, kcal, r.origin)
-            } ?: dao.rides(from).first()
-            val burns = rides.map { RideBurn(it.startMs, it.endMs, it.kcal) }
-            val active = (from..today).associateWith { day ->
-                val start = day.startMs()
-                val end = (day + 1).startMs()
-                burnOutsideRides(platform.health.activeBurn(start, end), burns, 0.0)
-                    ?: burnOutsideRides(platform.health.totalBurn(start, end), burns, rest)
-            }
-            dao.replaceActivity(
-                from, rides, active.mapNotNull { (day, kcal) -> kcal?.let { ActiveRow(day, it) } },
-                untracked = rides.map { it.day }.filter { active[it] == null },
-            )
+            // Recent days first, since a watch's month of records takes a while to read. The month reaches back to its start.
+            syncActivity(today - 2, today, rest)
+            if (monthRead != today) { syncActivity(today - 30, today, rest); monthRead = today }
             syncError.value = null
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -268,6 +254,24 @@ class Store(private val platform: Platform, private val scope: CoroutineScope = 
         } finally {
             syncing.unlock()
         }
+    }
+
+    /** The day on which the whole month was last read. */
+    private var monthRead: Day? = null
+
+    private suspend fun syncActivity(from: Day, today: Day, rest: Double) {
+        suspend fun sources(start: Long, end: Long) = burnSources(platform.health.activeBurn(start, end), platform.health.totalBurn(start, end), rest)
+        val found = platform.health.rides(from.startMs(), nowMs())
+        ridesOff.value = found == null
+        val rides = found?.let(::pickRides)?.map { r ->
+            Ride(r.id, r.startMs, r.endMs, dayOf(r.startMs), r.km, burnDuring(sources(r.startMs, r.endMs), r.origin, r.startMs, r.endMs), r.origin)
+        } ?: dao.rides(from).first()
+        val burns = rides.map { RideBurn(it.startMs, it.endMs, it.kcal) }
+        val active = (from..today).associateWith { day -> burnOutsideRides(sources(day.startMs(), (day + 1).startMs()), burns) }
+        dao.replaceActivity(
+            from, rides, active.mapNotNull { (day, kcal) -> kcal?.let { ActiveRow(day, it) } },
+            untracked = rides.map { it.day }.filter { active[it] == null },
+        )
     }
 
     // Cloud -----------------------------------------------------------------

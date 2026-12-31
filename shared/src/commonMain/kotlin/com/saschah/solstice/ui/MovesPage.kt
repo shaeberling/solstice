@@ -116,8 +116,14 @@ private fun ColumnScope.LogExercise(store: Store, id: Long, month: Boolean) {
     )
     p.rides.takeLast(5).asReversed().forEach { r ->
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-            Note("${r.startMs.whenLabel()}, ${sourceName(r.origin)}")
-            Label(listOfNotNull("${r.km.fixed()} km", r.kcal?.let { "${it.roundToInt().grouped()} kcal" }).joinToString(", "), size = 15.sp)
+            Column {
+                Label(r.startMs.whenLabel(), size = 15.sp)
+                Note(sourceName(r.origin))
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Label(listOfNotNull(if (r.km > 0) "${r.km.fixed()} km" else "No distance", state.totalKcal(r)?.let { "${it.roundToInt().grouped()} kcal" }).joinToString(", "), size = 15.sp)
+                r.kcal?.let { Note("${it.roundToInt().grouped()} active") }
+            }
         }
     }
     val ridesOff by store.ridesOff.collectAsState()
