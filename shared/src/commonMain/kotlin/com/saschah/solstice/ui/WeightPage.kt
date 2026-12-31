@@ -27,16 +27,16 @@ fun WeightPage(store: Store, state: AppState) {
     Page("Weight", { RoundButton(Glyph.Plus, "Add a weigh-in") { sheets.open { AddWeight(store, state) } } }) {
         Column(Modifier.padding(start = 6.dp).rise(0), Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Rolling(units.weight(state.currentKg, false), 60.sp)
+                Rolling(units.weight(state.latestKg, false), 60.sp)
                 Label(units.weight, Modifier.padding(bottom = 10.dp), 20.sp, color = Tone.Soft)
             }
+            if (state.trend.isNotEmpty()) Note("Trend ${units.weight(state.currentKg)}" + if (goal != null) " · Planned today ${units.weight(goal.planned(today.toDouble()))}" else "")
             if (goal != null) {
                 val d = planDiff(goal, state.currentKg, today)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(if (d.aheadKg >= -0.05) Glyph.Check else Glyph.Up, size = 18.dp, color = if (d.aheadKg >= -0.05) Tone.Leaf else Tone.Sun)
                     Label(diffText(d, units), size = 17.sp, weight = FontWeight.Medium)
                 }
-                Note("Planned today: ${units.weight(d.plannedKg)} · Trend weight shown")
             }
         }
 
@@ -50,7 +50,7 @@ fun WeightPage(store: Store, state: AppState) {
                 Range.All -> minOf(first, goal?.startDay ?: first, today - 7) to maxOf(goal?.goalDay ?: today, today) + 1
             }
             WeightChart(state.weights, state.trend, goal, units, from, to)
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) { Key("Your weight", Tone.Sky, false); if (goal != null) Key("Plan", Tone.Soft, true) }
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) { Key("Weigh-ins", Tone.Ink.copy(alpha = 0.6f), false, dot = true); Key("Trend", Tone.Sky, false); if (goal != null) Key("Plan", Tone.Soft, true) }
         }
 
         Card(order = 2, onClick = { sheets.open { EditGoal(store, state) } }, label = "Change goal") {
@@ -84,8 +84,9 @@ fun WeightPage(store: Store, state: AppState) {
 }
 
 @Composable
-private fun Key(name: String, color: androidx.compose.ui.graphics.Color, dotted: Boolean) = Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-    androidx.compose.foundation.Canvas(Modifier.size(20.dp, 4.dp)) {
+private fun Key(name: String, color: androidx.compose.ui.graphics.Color, dotted: Boolean, dot: Boolean = false) = Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    androidx.compose.foundation.Canvas(Modifier.size(if (dot) 6.dp else 20.dp, 6.dp)) {
+        if (dot) { drawCircle(color); return@Canvas }
         val dots = if (dotted) androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(0.1f, 6.dp.toPx())) else null
         drawLine(color, center.copy(x = 2f), center.copy(x = size.width), 2.5.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round, dots)
     }

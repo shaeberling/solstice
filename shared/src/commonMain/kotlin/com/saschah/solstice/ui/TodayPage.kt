@@ -51,7 +51,8 @@ fun TodayPage(store: Store, state: AppState, onTab: (Tab) -> Unit, onSettings: (
             Card(Modifier.weight(1f).fillMaxHeight(), 2, onClick = { onTab(Tab.Weight) }, label = "Weight", padding = PaddingValues(16.dp)) {
                 Heading("Weight")
                 if (state.trend.isEmpty()) Note("No weigh-ins yet") else {
-                    Rolling(state.units.weight(state.currentKg), 24.sp, weight = FontWeight.Medium)
+                    Rolling(state.units.weight(state.latestKg), 24.sp, weight = FontWeight.Medium)
+                    Note("Trend ${state.units.weight(state.currentKg)}")
                     Sparkline(state.trend.takeLast(30).map { it.kg }, Tone.Sky, Modifier.fillMaxWidth().weight(1f).heightIn(min = 56.dp))
                 }
                 state.profile.goal?.let { Note(diffText(planDiff(it, state.currentKg, today), state.units)) }

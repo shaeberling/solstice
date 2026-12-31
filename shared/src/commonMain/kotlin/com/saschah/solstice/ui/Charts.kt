@@ -201,7 +201,7 @@ fun MiniBars(values: List<Double>, goal: Double, color: Color, today: Int, descr
 
 /**
  * Weight against the plan: a dotted straight line from start to goal, the smoothed weight as a
- * solid line, single weigh-ins as faint dots, and a bracket at the end showing the gap. Drag to read
+ * solid trend line, single weigh-ins as dots, and a bracket at the end showing the gap. Drag to read
  * any day.
  */
 @Composable
@@ -223,8 +223,8 @@ fun WeightChart(points: List<WeighIn>, trend: List<WeighIn>, goal: WeightGoal?, 
         else { kotlinx.coroutines.coroutineScope { launchBoth(lo, (min - pad).toFloat(), hi, (max + pad).toFloat()) } }
     }
     var scrub by remember(from, to) { mutableStateOf<Int?>(null) }
-    val description = remember(line, goal) {
-        val now = line.lastOrNull()?.let { "Weight now ${units.weight(it.kg)}. " } ?: "No weigh-ins yet. "
+    val description = remember(seen, line, goal) {
+        val now = line.lastOrNull()?.let { "Last weigh-in ${units.weight(seen.last().kg)}, trend ${units.weight(it.kg)}. " } ?: "No weigh-ins yet. "
         now + (goal?.let { "Plan from ${units.weight(it.startKg)} on ${it.startDay.short()} to ${units.weight(it.goalKg)} on ${it.goalDay.long()}." } ?: "")
     }
     Canvas(modifier.fillMaxWidth().height(260.dp).semantics { contentDescription = description }.pointerInput(line, from, to) {
@@ -272,7 +272,8 @@ fun WeightChart(points: List<WeighIn>, trend: List<WeighIn>, goal: WeightGoal?, 
                     text(measurer, "Goal ${units.weight(goal.goalKg)}", at + Offset(0f, 17.dp.toPx() * if (goal.losing) 1 else -1), Tone.Ink, 1f, clampTo = right)
                 }
             }
-            seen.forEach { drawCircle(Tone.Sky.copy(alpha = 0.4f), 2.5.dp.toPx(), Offset(x(pos(it)), y(it.kg))) }
+            // Behind the trend, so that crowded weigh-ins don't hide it.
+            seen.forEach { drawCircle(Tone.Ink.copy(alpha = 0.6f), 2.dp.toPx(), Offset(x(pos(it)), y(it.kg))) }
             if (line.isNotEmpty()) {
                 val path = Path()
                 line.forEachIndexed { i, p ->
@@ -293,7 +294,7 @@ fun WeightChart(points: List<WeighIn>, trend: List<WeighIn>, goal: WeightGoal?, 
         if (i < 0 || reveal.value < 0.98f) return@Canvas
         val p = line[i]; val at = Offset(x(pos(p)), y(p.kg))
         if (scrub != null) drawLine(Tone.Faint, Offset(at.x, top - 8.dp.toPx()), Offset(at.x, bottom), 1.dp.toPx())
-        var readout = units.weight(p.kg)
+        var readout = seen.firstOrNull { it.timeMs == p.timeMs }?.let { "${units.weight(it.kg)} · " }.orEmpty() + "trend ${units.weight(p.kg, false)}"
         if (goal != null && p.day >= goal.startDay) {
             // The gap between plan and reality, drawn where it is.
             val planned = goal.planned(pos(p))

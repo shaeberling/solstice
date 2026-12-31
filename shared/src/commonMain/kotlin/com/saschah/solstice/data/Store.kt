@@ -61,7 +61,9 @@ data class AppState(
 ) {
     val units = Units(profile.imperial)
     val trend: List<WeighIn> = trend(weights)
-    /** Before the first weigh-in the setup's goal still knows a weight. */
+    /** The last weigh-in as it was, for showing. */
+    val latestKg: Double get() = weights.lastOrNull()?.kg ?: currentKg
+    /** The trend, which the plan and the calorie target go by. Before the first weigh-in the setup's goal still knows a weight. */
     val currentKg: Double get() = trend.lastOrNull()?.kg ?: profile.goal?.startKg ?: 75.0
     val running: Fast? get() = fasts.firstOrNull { it.endMs == null }
     val finished: List<Fast> get() = fasts.filter { it.endMs != null }
